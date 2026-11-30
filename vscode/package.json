@@ -1,7 +1,7 @@
 {
     "name": "monarch",
     "displayName": "monarch",
-    "version": "0.26.0",
+    "version": "0.27.0",
     "publisher": "mrtnritter",
     "description": "Chat with awork agents in VS Code. Relays work to co-agents without credits while waiting.",
     "license": "UNLICENSED",
@@ -108,9 +108,15 @@
                 },
                 "monarch.actionBarPosition": {
                     "type": "string",
-                    "enum": ["right", "left"],
+                    "enum": [
+                        "right",
+                        "left"
+                    ],
                     "default": "right",
-                    "enumDescriptions": ["Action bar right of the chats", "Action bar left of the chats"],
+                    "enumDescriptions": [
+                        "Action bar right of the chats",
+                        "Action bar left of the chats"
+                    ],
                     "description": "Side of the action bar (+, History, Notes) next to the chats."
                 },
                 "monarch.newChatPosition": {
@@ -175,7 +181,7 @@
                 },
                 "monarch.relayDiffMaxKB": {
                     "type": "number",
-                    "default": 40,
+                    "default": 16,
                     "minimum": 0,
                     "description": "Max. total size of inline diffs per relay in KB; larger diffs are attached."
                 },
@@ -223,6 +229,28 @@
                                         "description": "deprecated, same as chat"
                                     }
                                 }
+                            },
+                            "roles": {
+                                "type": "object",
+                                "description": "Co-agent per role (ROLE: line of a spawn brief), e.g. {\"review\": \"<agent-id>\"} or {\"review\": {\"agentId\": \"<agent-id>\", \"name\": \"reviewzilla\"}}. Roles without entry use coAgentId.",
+                                "additionalProperties": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "agentId": {
+                                                    "type": "string"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
                             }
                         }
                     },
@@ -261,6 +289,21 @@
                     "default": 4,
                     "minimum": 0,
                     "description": "Seconds between checks for messages written elsewhere (e.g. awork web app) while the chat window is visible; 0 = off."
+                },
+                "monarch.autoCommit": {
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "commit",
+                        "push"
+                    ],
+                    "default": "off",
+                    "enumDescriptions": [
+                        "No git commit.",
+                        "Commit the written files locally.",
+                        "Commit the written files and push to the upstream branch."
+                    ],
+                    "description": "Git commit of the files monarch writes into the repo: off, commit (local commit), push (commit and push to the upstream branch)."
                 }
             }
         }
