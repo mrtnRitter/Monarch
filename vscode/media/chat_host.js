@@ -152,21 +152,16 @@
             let finished = false;
 
             const clear_drop_marks = () => {
-                areas.forEach(item => {
-                    item.root.classList.remove('drop-before', 'drop-after');
-                });
+                areas.forEach(item => item.root.classList.remove('drop-target'));
             };
             const update_target = client_x => {
-                const others = areas.filter(item => item !== area);
-                const mids = others.map(item => {
+                const rects = areas.map(item => {
                     const rect = item.root.getBoundingClientRect();
-                    return rect.left + rect.width / 2;
+                    return { left: rect.left, width: rect.width };
                 });
-                target_index = layout.drop_index(mids, client_x);
+                target_index = layout.drag_target(rects, start_index, client_x);
                 clear_drop_marks();
-                if (target_index === start_index) return;
-                const target = target_index === others.length ? others[others.length - 1] : others[target_index];
-                target?.root.classList.add(target_index === others.length ? 'drop-after' : 'drop-before');
+                if (target_index !== start_index) areas[target_index]?.root.classList.add('drop-target');
             };
             const cleanup = () => {
                 if (finished) return;
@@ -179,7 +174,6 @@
                 clear_click_suppression();
                 clear_drop_marks();
                 if (started) {
-                    area.root.classList.remove('area-dragging');
                     document.body.classList.remove('area-drag');
                     try {
                         if (button.hasPointerCapture(pointer_id)) button.releasePointerCapture(pointer_id);
@@ -196,7 +190,6 @@
                 if (!started) {
                     if (Math.hypot(next.clientX - start_x, next.clientY - start_y) <= 6) return;
                     started = true;
-                    area.root.classList.add('area-dragging');
                     document.body.classList.add('area-drag');
                     close_host_menus();
                     button.addEventListener('lostpointercapture', on_lostpointercapture);

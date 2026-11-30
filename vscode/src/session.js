@@ -795,6 +795,7 @@ class ChatSession {
     async _handle_answer({ answer, run, state, duration_ms, thread_id, baseline }) {
         const { text, commands } = parse_commands(answer_text(answer));
         const written = await this._write_repo_files(run);
+        const own_paths = [...new Set(written.files.map(file => file.path).filter(path => path && !path.startsWith('.monarch/')))];
         const questions = [...questions_of(run), ...await this._pending_questions(run)];
         const shown = _without_questions(text, questions);
         const last_answer = [...answer].reverse().find(message => message.content);
@@ -804,7 +805,70 @@ class ChatSession {
         this.ui.message({ role: 'agent', text: shown || (questions.length ? '' : state === 'completed' ? activity_summary(commands, written.files) : `(run ${state})`), files: written.files, warnings: written.warnings, duration_ms, credit_key, credits: null, created });
         this._answer_credits(thread_id, credit_key, baseline, Boolean(message_id));
         questions.forEach(question => this.ui.message(question));
-        if (!commands.length) return null;
+
+        const auto_commit = async results => {
+            const mode = this.limits?.autoCommit;
+            if (!['commit', 'push'].includes(mode) || typeof this.workspace?.commit !== 'function') return;
+            const command_paths = results?.flatMap(result => result.action === 'commit' ? result.paths || [] : []) || [];
+            const paths = [...new Set([...own_paths, ...command_paths].filter(path => path && !path.startsWith('.monarch/')))];
+            if (!paths.length) return;
+            const commit_command = commands.find(command => command.action === 'commit');
+            const first_line = (commit_command?.body || '').split(/\r?\n/).find(line => line.trim()) || '';
+            const message = first_line.replace(/\s+/g, ' ').trim().split(' ').slice(0, 10).join(' ') || `${this.agent.name}: ${paths.length} files updated`;
+            let line;
+            let committed = false;
+            let ok = false;
+            try {
+                const outcome = await this.workspace.commit(paths, message, { signal: this.controller?.signal });
+                if (outcome.status === 'committed') {
+                    committed = true;
+                    ok = true;
+                    const count = outcome.paths?.length ?? paths.length;
+                    line = `git: committed ${outcome.sha} "${message}" (${count} files)`;
+                } else if (outcome.status === 'skipped') {
+                    ok = true;
+                    line = `git: not committed (${outcome.reason})`;
+                } else {
+                    throw new Error('unexpected commit result');
+                }
+            } catch (error) {
+                if (error instanceof StopRequested) throw error;
+                const detail = error?.message || String(error);
+                line = `git commit failed: ${detail}`;
+                this.ui.message({ role: 'warning', text: line });
+            }
+            if (results) results.push({ ok, action: 'git', line });
+            else this._info(line);
+            if (!committed || mode !== 'push') return;
+
+            const report_push_error = error => {
+                if (error instanceof StopRequested || error?.name === 'AbortError') {
+                    log(`git push stopped: ${error?.message || 'aborted'}`);
+                    return;
+                }
+                const detail = error?.message || String(error);
+                try {
+                    this.ui.message({ role: 'warning', text: `git push failed: ${detail} – push or sync manually` });
+                } catch (ui_error) {
+                    log(`git push warning not shown: ${ui_error.message}`);
+                }
+            };
+            try {
+                const pending = this.workspace.push({ signal: this.chat_controller.signal });
+                Promise.resolve(pending).then(outcome => {
+                    if (outcome.status === 'pushed') this._info(`git: pushed to ${outcome.upstream}`);
+                    else if (outcome.status === 'skipped' && outcome.reason === 'no upstream') this._info('git: not pushed (no upstream)');
+                    else throw new Error('unexpected push result');
+                }).catch(report_push_error).catch(error => log(`git push result not handled: ${error?.message || error}`));
+            } catch (error) {
+                report_push_error(error);
+            }
+        };
+
+        if (!commands.length) {
+            await auto_commit(null);
+            return null;
+        }
         this._set_phase('commands');
         const results = [];
         const spawn_context = { ids: new Map(), count: commands.filter(command => command.action === 'spawn').length };
@@ -812,10 +876,11 @@ class ChatSession {
         const inspect_context = { count: 0, conflicts };
         let spawn_index = 0;
         for (const command of commands) {
-            const item = command.action === 'spawn' ? { ...command, spawn_index: ++spawn_index, spawn_context } : command.action === 'inspect' ? { ...command, inspect_context } : command;
+            const item = command.action === 'spawn' ? { ...command, spawn_index: ++spawn_index, spawn_context } : command.action === 'inspect' ? { ...command, inspect_context } : command.action === 'commit' ? { ...command, own_paths } : command;
             results.push(await this._execute(item));
         }
         this._resolve_spawn_refs(results, spawn_context);
+        await auto_commit(results);
         results.forEach(result => this._info(`${result.ok ? 'ok' : 'refused'}: ${result.line}`));
         this._save();
         this._emit();
@@ -866,9 +931,10 @@ class ChatSession {
         const { files: found, warnings } = await this._download_files(run);
         const written = [];
         for (const file of found) {
-            const error = await this._write(file.path, file.data);
-            if (error) warnings.push(`${file.path} not written (${error})`);
-            else written.push({ path: file.path });
+            const path = file.path.startsWith('_chat/') ? `.monarch/downloads/${file.path.slice('_chat/'.length)}` : file.path;
+            const error = await this._write(path, file.data);
+            if (error) warnings.push(`${path} not written (${error})`);
+            else written.push({ path });
         }
         return { files: written, warnings };
     }
@@ -884,9 +950,13 @@ class ChatSession {
     }
 
     /** Write all staged co-agent files into the repo; failed ones stay staged. Returns a command result. */
-    async _commit() {
+    async _commit({ own_paths = [] } = {}) {
         const paths = Object.keys(this.state.staged);
-        if (!paths.length) return { ok: false, line: 'commit: no staged files' };
+        if (!paths.length) {
+            return own_paths.length
+                ? { ok: true, line: 'commit: no staged files, message used for own files', paths: [] }
+                : { ok: false, line: 'commit: no staged files', paths: [] };
+        }
         const written = [];
         const failed = [];
         for (const path of paths) {
@@ -908,12 +978,12 @@ class ChatSession {
         }
         log(`commit: written ${written.join(', ') || 'none'}${failed.length ? `; failed ${failed.join(', ')}` : ''}`);
         const line = `commit: ${written.length} files written${written.length ? ` (${written.join(', ')})` : ''}${failed.length ? `, not written: ${failed.join(', ')}` : ''}`;
-        return { ok: !failed.length, line };
+        return { ok: !failed.length, line, paths: written };
     }
 
     // --- ORCA commands ---
-    _co_agent_error() {
-        return this.agent.coAgentId ? null : `no coAgentId configured for ${this.agent.name}`;
+    _co_agent_error(agent_id = this.agent.coAgentId) {
+        return agent_id ? null : `no coAgentId configured for ${this.agent.name}`;
     }
 
     _other(name) {
@@ -975,7 +1045,15 @@ class ChatSession {
     }
 
     /** Turn ATTACH lines into file attachments and optionally include repository snapshots. */
-    async _brief(body, { auto_snapshot = false } = {}) {
+    async _brief(body, { auto_snapshot = false, auto_agents_md = false } = {}) {
+        if (auto_agents_md) {
+            let agents_md_exists = false;
+            try {
+                agents_md_exists = Boolean(await this.workspace?.exists?.('AGENTS.md'));
+            } catch {}
+            const explicitly_attached = body.split('\n').some(line => attach_pattern.exec(line)?.[1].trim().toLowerCase() === 'agents.md');
+            if (agents_md_exists && !explicitly_attached) body = `${body}\nATTACH: AGENTS.md`;
+        }
         const lines = body.split('\n');
         const content_lines = lines.filter(line => !attach_pattern.test(line));
         const title = _first_line(content_lines.join('\n'));
@@ -1126,7 +1204,7 @@ class ChatSession {
         return { content: parts.join('\n\n'), attachments: found.map(file => ({ temporaryFileId: file.upload })) };
     }
 
-    async _execute({ action, target, body, spawn_index, spawn_context, inspect_context }) {
+    async _execute({ action, target, body, spawn_index, spawn_context, inspect_context, own_paths }) {
         const result = (ok, line) => ({ ok, action, line });
         const co_agent = target ? this.state.co_agents[target] : null;
         try {
@@ -1140,11 +1218,21 @@ class ChatSession {
                 return result(true, `notes: updated (${n} lines)`);
             }
             if (action === 'spawn') {
-                const parsed = parse_spawn_body(body, this.agent.coAgentName || 'coagent');
+                const roles = this.agent.roles || {};
+                const after_names = [...new Set([this.agent.coAgentName || 'coagent', ...Object.values(roles).map(item => item?.name).filter(Boolean)])];
+                const parsed = parse_spawn_body(body, after_names);
                 if (parsed.invalid_after.length) return result(false, `spawn: invalid ${parsed.invalid_after.join(', ')}`);
+                if (parsed.invalid_lines.length) return result(false, `spawn: invalid ${parsed.invalid_lines.join(', ')}`);
                 if (!parsed.body) return result(false, 'spawn: empty brief');
-                const error = this._co_agent_error();
-                if (error) return result(false, `spawn: ${error}`);
+                const role_alias = { worker: 'code', reviewer: 'review' }[parsed.role];
+                const role_config = parsed.role === null ? null : roles[role_alias || parsed.role] || roles[parsed.role];
+                const selected = role_config || { agentId: this.agent.coAgentId, name: this.agent.coAgentName || 'coagent' };
+                const agent_id = selected.agentId;
+                const name = selected.name || this.agent.coAgentName || 'coagent';
+                if (!agent_id) {
+                    if (parsed.role !== null) return result(false, `spawn: no co-agent configured for role ${parsed.role}`);
+                    return result(false, `spawn: ${this._co_agent_error()}`);
+                }
                 for (const reference of [...parsed.after, ...parsed.attachment_spawns]) {
                     const spawn_match = reference.match(/^spawn_(\d+)$/i);
                     if (spawn_match && (!spawn_context || Number(spawn_match[1]) < 1 || Number(spawn_match[1]) > spawn_context.count)) {
@@ -1154,14 +1242,16 @@ class ChatSession {
                         return result(false, `spawn: unknown dependency ${reference}`);
                     }
                 }
-                const id = `${this.agent.coAgentName || 'coagent'}_${this.state.next_index}`;
+                const id = `${name}_${this.state.next_index}`;
                 const deferred = parsed.after.length > 0 || parsed.attachment_spawns.length > 0;
                 if (deferred) {
                     this.state.next_index += 1;
                     this.state.co_agents[id] = {
                         thread_id: null, message_id: null, state: 'waiting', relayed: null,
+                        agent_id, role: parsed.role, timeout: parsed.timeout, review: parsed.review,
                         pending_spawn: {
                             body: parsed.body,
+                            agent_id, role: parsed.role, timeout: parsed.timeout, review: parsed.review,
                             after: parsed.after,
                             attachment_spawns: parsed.attachment_spawns,
                             unresolved_refs: true,
@@ -1170,11 +1260,11 @@ class ChatSession {
                     spawn_context?.ids.set(spawn_index, id);
                     return { ...result(true, `spawn ${id}`), pending_id: id };
                 }
-                const { content, attachments, title, snapshot } = await this._brief(parsed.body, { auto_snapshot: this.limits.autoSnapshot === 'spawn' });
+                const { content, attachments, title, snapshot } = await this._brief(parsed.body, { auto_snapshot: this.limits.autoSnapshot === 'spawn', auto_agents_md: true });
                 this.state.next_index += 1;
-                const thread = await this.client.create_thread(this.agent.coAgentId, content, `${id} – ${title}`, attachments);
+                const thread = await this.client.create_thread(agent_id, content, `${id} – ${title}`, attachments);
                 const message_id = await this._accepted_id(thread.id, thread);
-                const co_agent = { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null };
+                const co_agent = { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null, agent_id, role: parsed.role, timeout: parsed.timeout, review: parsed.review, started_at: Date.now() };
                 if (snapshot) co_agent.snapshot = snapshot;
                 this.state.co_agents[id] = co_agent;
                 spawn_context?.ids.set(spawn_index, id);
@@ -1185,12 +1275,12 @@ class ChatSession {
                 if (co_agent.state === 'cancelled') return result(false, `send ${target}: cancelled, spawn a new one`);
                 if (co_agent.state === 'waiting') return result(false, `send ${target}: waiting for dependencies, cancel or wait`);
                 if (!body) return result(false, `send ${target}: empty message`);
-                const error = this._co_agent_error();
+                const error = this._co_agent_error(co_agent.agent_id || this.agent.coAgentId);
                 if (error) return result(false, `send ${target}: ${error}`);
                 const { content, attachments, snapshot } = await this._brief(body);
                 const accepted = await this.client.send_message(co_agent.thread_id, content, attachments);
                 this.staged_outputs.delete(target);
-                Object.assign(co_agent, { message_id: await this._accepted_id(co_agent.thread_id, accepted), state: 'working' });
+                Object.assign(co_agent, { message_id: await this._accepted_id(co_agent.thread_id, accepted), state: 'working', started_at: Date.now() });
                 if (snapshot) co_agent.snapshot = snapshot;
                 return result(true, `send ${target}${snapshot ? ` (${snapshot})` : ''}`);
             }
@@ -1202,8 +1292,8 @@ class ChatSession {
             }
             if (action === 'wait') return this._co_agents(item => item.state === 'working' || item.state === 'waiting').length ? result(true, 'wait') : result(false, 'wait: no co-agent is working');
             if (action === 'commit') {
-                const { ok, line } = await this._commit();
-                return result(ok, line);
+                const { ok, line, paths } = await this._commit({ own_paths: own_paths || [] });
+                return { ...result(ok, line), paths };
             }
             if (action === 'stopzilla') return result(true, `stopzilla: ${await this._stop_co_agents()} co-agents stopped, job closed`);
             if (action === 'inspect') {
@@ -1260,11 +1350,11 @@ class ChatSession {
             if (!target) throw new Error(`unresolved spawn_${match[2]} attachment`);
             return `${match[1]}${target}${match[3]}`;
         }).join('\n');
-        const { content, attachments, title, snapshot } = await this._brief(body, { auto_snapshot: this.limits.autoSnapshot === 'spawn' });
-        const thread = await this.client.create_thread(this.agent.coAgentId, content, `${id} – ${title}`, attachments);
+        const { content, attachments, title, snapshot } = await this._brief(body, { auto_snapshot: this.limits.autoSnapshot === 'spawn', auto_agents_md: true });
         const co_agent = this.state.co_agents[id];
+        const thread = await this.client.create_thread(co_agent.agent_id || this.agent.coAgentId, content, `${id} – ${title}`, attachments);
         const message_id = await this._accepted_id(thread.id, thread);
-        Object.assign(co_agent, { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null });
+        Object.assign(co_agent, { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null, agent_id: co_agent.agent_id || this.agent.coAgentId, role: pending.role ?? co_agent.role ?? null, timeout: pending.timeout ?? co_agent.timeout ?? null, review: pending.review ?? co_agent.review ?? null, started_at: Date.now() });
         if (snapshot) co_agent.snapshot = snapshot;
         delete co_agent.pending_spawn;
     }
@@ -1370,7 +1460,8 @@ class ChatSession {
 
     /** Wait for co-agent answers without waking the agent. Returns the relay message or null if nothing runs. */
     async _relay_wait(results) {
-        const deadline = this.limits.relayTimeout ? Date.now() + this.limits.relayTimeout * 1000 : null;
+        const relay_start = Date.now();
+        const relay_timeout = Number(this.limits.relayTimeout) || 0;
         this._info('relay: waiting for co-agents');
         this._set_phase('relay');
         for (;;) {
@@ -1379,7 +1470,9 @@ class ChatSession {
             if (failures.length) results.push(...failures);
             const fresh = this._co_agents(co_agent => !['working', 'waiting', 'cancelled'].includes(co_agent.state) && co_agent.relayed !== co_agent.message_id);
             const pending = this._co_agents(co_agent => ['working', 'waiting'].includes(co_agent.state));
-            const timed_out = deadline !== null && Date.now() >= deadline;
+            const agent_timeouts = pending.map(id => Number(this.state.co_agents[id].timeout)).filter(timeout => Number.isFinite(timeout) && timeout > 0);
+            const limit_s = Math.max(relay_timeout, ...agent_timeouts);
+            const timed_out = relay_timeout > 0 && Date.now() - relay_start >= limit_s * 1000;
             if (!fresh.length && !pending.length) {
                 if (failures.length) return this._build_relay(fresh, pending, results, timed_out);
                 return null;
@@ -1552,8 +1645,20 @@ class ChatSession {
      * Display only: bounded by progress_timeout_ms and never rejects; a read that ends later is dropped.
      */
     async _co_agent_progress(ids) {
-        if (!ids.length || !this._events_available()) return [];
-        const unreadable = id => `- ${id}: steps not readable`;
+        if (!ids.length) return [];
+        const unreadable = id => {
+            const started_at = this.state.co_agents[id].started_at;
+            const duration = Number.isFinite(started_at) ? `working ${Math.max(0, Math.floor((Date.now() - started_at) / 60_000))} min, ` : 'working, ';
+            return `- ${id}: ${duration}steps not readable`;
+        };
+        const lines = new Map(ids.map(id => {
+            const co_agent = this.state.co_agents[id];
+            if (co_agent.state === 'waiting') return [id, `- ${id}: waiting for ${(co_agent.pending_spawn?.dependencies || []).join(', ')}`];
+            return [id, unreadable(id)];
+        }));
+        const working = ids.filter(id => this.state.co_agents[id].state === 'working');
+        if (!working.length || !this._events_available()) return ids.map(id => lines.get(id));
+
         const read = async id => {
             const co_agent = this.state.co_agents[id];
             const events = await this._read_events(co_agent.thread_id);
@@ -1568,8 +1673,12 @@ class ChatSession {
             timer.unref?.();
         });
         try {
-            const lines = await Promise.race([Promise.all(ids.map(id => read(id).catch(() => unreadable(id)))), limit]);
-            return lines || ids.map(id => `${unreadable(id)} (timed out)`);
+            const results = await Promise.all(ids.map(async id => {
+                if (this.state.co_agents[id].state !== 'working') return lines.get(id);
+                const progress = read(id).catch(() => unreadable(id));
+                return await Promise.race([progress, limit]) || unreadable(id);
+            }));
+            return results;
         } finally {
             clearTimeout(timer);
         }
@@ -1604,9 +1713,14 @@ class ChatSession {
         for (const id of fresh) sections.push({ id, index: parts.push(await this._forward(id)) - 1 });
 
         const mode = this.limits.relayDiff ?? 'inline';
+        const review_a = new Set(sections.filter(({ id }) => this.state.co_agents[id].review === 'A').map(({ id }) => id));
+        for (const id of review_a) {
+            for (const file of this.staged_outputs.get(id)?.files || []) delete file.base;
+        }
         if (mode !== 'off') {
             const entries = [];
             for (const { id } of sections) {
+                if (review_a.has(id)) continue;
                 const staged = this.staged_outputs.get(id);
                 for (const file of staged?.files || []) {
                     if (!file.base) continue;
@@ -1617,7 +1731,7 @@ class ChatSession {
                 }
             }
             const regular = entries.filter(entry => !entry.always_inline);
-            const plan = plan_diffs(regular.map(({ path, size }) => ({ path, size })), mode, Number(this.limits.relayDiffMaxKB ?? 40));
+            const plan = plan_diffs(regular.map(({ path, size }) => ({ path, size })), mode, Number(this.limits.relayDiffMaxKB ?? 16));
             const remaining_attached = new Map();
             for (const path of plan.attached) remaining_attached.set(path, (remaining_attached.get(path) || 0) + 1);
             const attached_regular = new Set();
@@ -1657,7 +1771,10 @@ class ChatSession {
             if (attachment_sources.length) parts.push(['attachments (file name = repo path, source):', ...attachment_sources].join('\n'));
         }
 
-        const progress = timed_out ? await this._co_agent_progress(pending.filter(id => this.state.co_agents[id].state === 'working')) : [];
+        for (const section of sections) {
+            if (review_a.has(section.id)) parts[section.index] += '\ndiffs: not shown (REVIEW: A), use inspect if needed';
+        }
+        const progress = timed_out && pending.length ? await this._co_agent_progress(pending) : [];
         if (this.stopping) throw new StopRequested();
         if (progress.length) parts.push(['progress (working co-agents):', ...progress].join('\n'));
         parts.push(this._status_text(pending, timed_out));

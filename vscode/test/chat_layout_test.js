@@ -43,10 +43,14 @@ assert.strictEqual(layout.next_active([1, 2, 3], 3, 2), 2);
 assert.strictEqual(layout.next_active([1], 1, 1), null);
 
 
-assert.strictEqual(layout.drop_index([100, 300], 50), 0);
-assert.strictEqual(layout.drop_index([100, 300], 200), 1);
-assert.strictEqual(layout.drop_index([100, 300], 400), 2);
-assert.strictEqual(layout.drop_index([], 10), 0);
+const rects = [{ left: 0, width: 300 }, { left: 300, width: 300 }, { left: 600, width: 300 }];
+assert.strictEqual(layout.drag_target(rects, 0, 399), 0);
+assert.strictEqual(layout.drag_target(rects, 0, 400), 1);
+assert.strictEqual(layout.drag_target(rects, 0, 700), 2);
+assert.strictEqual(layout.drag_target(rects, 2, 501), 2);
+assert.strictEqual(layout.drag_target(rects, 2, 500), 1);
+assert.strictEqual(layout.drag_target(rects, 2, 200), 0);
+assert.strictEqual(layout.drag_target([{ left: 0, width: 300 }], 0, 150), 0);
 assert.deepStrictEqual(layout.move_item(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
 assert.deepStrictEqual(layout.move_item(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
 assert.deepStrictEqual(layout.move_item(['a', 'b', 'c'], 1, 1), ['a', 'b', 'c']);

@@ -18,7 +18,6 @@ body.bar-left .actionbar { order: -1; border-left: none; border-right: 1px solid
 .main { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .areas { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; }
 .chat.area { display: flex; flex: 1 1 0; flex-direction: column; min-width: 300px; min-height: 0; height: 100%; overflow: hidden; position: relative; }
-.area.active { box-shadow: inset 0 2px 0 var(--vscode-focusBorder); }
 .area-sash, .group-sash {
   flex: 0 0 4px; background: var(--vscode-panel-border); touch-action: none;
 }
@@ -318,7 +317,5 @@ body.bar-left .actionbar .menu { right: auto; left: calc(100% + 4px); }
 @keyframes monarch-bounce { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
 @media (prefers-reduced-motion: reduce) { .new-answer { animation: none } }
 
-.area.area-dragging { opacity: 0.5; }
 body.area-drag, body.area-drag * { cursor: grabbing !important; user-select: none; }
-.area.drop-before { box-shadow: inset 3px 0 0 var(--vscode-focusBorder); }
-.area.drop-after { box-shadow: inset -3px 0 0 var(--vscode-focusBorder); }
+.area.drop-target { opacity: 0.5; }

@@ -40,30 +40,63 @@ function parse_commands(text) {
 }
 
 /**
- * Parse dependency and spawned-attachment lines from a spawn brief.
- * AFTER accepts <co_agent_name>_N (returned in the configured spelling) or spawn_N.
+ * Parse dependency, role settings and spawned-attachment lines from a spawn brief.
+ * AFTER accepts any configured co-agent name or spawn_N.
  */
-function parse_spawn_body(body, co_agent_name = 'coagent') {
+function parse_spawn_body(body, co_agent_names = 'coagent') {
+    const names = [...new Set((Array.isArray(co_agent_names) ? co_agent_names : [co_agent_names]).filter(name => typeof name === 'string' && name))];
+    const names_by_lower = new Map(names.map(name => [name.toLowerCase(), name]));
+    const escaped_names = names.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length);
+    const name_pattern = escaped_names.length ? escaped_names.join('|') : '(?!)';
+    const after_pattern = new RegExp(`^\\s*AFTER:\\s*(spawn|${name_pattern})_(\\d+)\\s*$`, 'i');
     const after = [];
     const invalid_after = [];
-    const prefix = co_agent_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const after_pattern = new RegExp(`^\\s*AFTER:\\s*(?:(spawn)|(${prefix}))_(\\d+)\\s*$`, 'i');
+    const invalid_lines = [];
     const lines = (body || '').split('\n');
     const remaining = lines.filter(line => {
         if (!/^\s*AFTER\s*:/i.test(line)) return true;
         const match = line.match(after_pattern);
-        if (match) after.push(`${match[1] ? 'spawn' : co_agent_name}_${match[3]}`);
-        else invalid_after.push(line.trim());
+        if (match) {
+            const target = match[1].toLowerCase() === 'spawn' ? 'spawn' : names_by_lower.get(match[1].toLowerCase());
+            if (target) after.push(`${target}_${match[2]}`);
+            else invalid_after.push(line.trim());
+        } else invalid_after.push(line.trim());
         return false;
     });
     const attachments = remaining
         .map(line => line.match(/^\s*ATTACH:\s*`?(spawn_\d+)`?\s*$/i)?.[1]?.toLowerCase())
         .filter(Boolean);
+    const setting_lines = (label) => lines.filter(line => new RegExp(`^\\s*${label}\\s*:`, 'i').test(line));
+    const role_line = setting_lines('ROLE')[0];
+    const role = role_line === undefined ? null : role_line.replace(/^\s*ROLE\s*:/i, '').trim().toLowerCase();
+    let timeout = null;
+    let review = null;
+    let timeout_seen = false;
+    let review_seen = false;
+    for (const line of lines) {
+        if (/^\s*TIMEOUT\s*:/i.test(line)) {
+            const match = line.match(/^\s*TIMEOUT\s*:\s*(\d+)\s*$/i);
+            const value = match ? Number(match[1]) : NaN;
+            if (!Number.isSafeInteger(value) || value <= 0) invalid_lines.push(line.trim());
+            else if (!timeout_seen) timeout = value;
+            timeout_seen = true;
+        }
+        if (/^\s*REVIEW\s*:/i.test(line)) {
+            const match = line.match(/^\s*REVIEW\s*:\s*([AB])\s*$/i);
+            if (!match) invalid_lines.push(line.trim());
+            else if (!review_seen) review = match[1].toUpperCase();
+            review_seen = true;
+        }
+    }
     return {
         body: remaining.join('\n').trim(),
         after: [...new Set(after)],
         attachment_spawns: [...new Set(attachments)],
         invalid_after,
+        role,
+        timeout,
+        review,
+        invalid_lines,
     };
 }
 

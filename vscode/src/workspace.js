@@ -56,9 +56,14 @@ function repo_color(index) {
     return { ...color, icon: `repo_${slot}.svg` };
 }
 
+/**
+ * @typedef {{status: 'committed', sha: string, paths: string[]}|{status: 'skipped', reason: 'not a git repository'|'no files to commit'|'no changes', paths: []}} CommitResult
+ * @typedef {{status: 'pushed', upstream: string}|{status: 'skipped', reason: 'no upstream'}} PushResult
+ */
+
 /** Create the workspace adapter used by the active repo and its read-only peers.
  * @param {() => (import('vscode').Uri|null)} get_root
- * @returns {{exists(path: string): Promise<boolean>, eol_default(options?: {signal?: AbortSignal}): Promise<string|null>, repo_state(options?: {signal?: AbortSignal}): Promise<object>, read(path: string): Promise<Uint8Array>, write(path: string, data: string|Uint8Array): Promise<string>, other(name: string): ({name: string, read(path: string): Promise<Uint8Array>, repo_state(options?: {signal?: AbortSignal}): Promise<object}}|null)}}
+ * @returns {{exists(path: string): Promise<boolean>, eol_default(options?: {signal?: AbortSignal}): Promise<string|null>, repo_state(options?: {signal?: AbortSignal}): Promise<object>, commit(paths: string[], message: string, options?: {signal?: AbortSignal}): Promise<CommitResult>, push(options?: {signal?: AbortSignal}): Promise<PushResult>, read(path: string): Promise<Uint8Array>, write(path: string, data: string|Uint8Array): Promise<string>, other(name: string): ({name: string, read(path: string): Promise<Uint8Array>, repo_state(options?: {signal?: AbortSignal}): Promise<object}}|null)}}
  */
 function make_workspace_adapter(get_root) {
     const adapter = {
@@ -81,6 +86,14 @@ function make_workspace_adapter(get_root) {
         async repo_state({ signal } = {}) {
             const root = _root_or_throw(get_root);
             return git.repo_state(root.fsPath, { signal });
+        },
+        async commit(paths, message, { signal } = {}) {
+            const root = _root_or_throw(get_root);
+            return git.commit_paths(root.fsPath, paths, message, { signal });
+        },
+        async push({ signal } = {}) {
+            const root = _root_or_throw(get_root);
+            return git.push_upstream(root.fsPath, { signal });
         },
         async read(path) {
             return _read(_root_or_throw(get_root), path);

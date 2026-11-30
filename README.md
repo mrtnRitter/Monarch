@@ -4,7 +4,7 @@ VS Code chat window for awork agents. You talk to an agent (e.g. **CodeZilla**);
 
 ## ORCA spawn dependencies
 
-A spawn brief may contain one or more `AFTER:` lines. monarch reserves its `<coAgentName>_N` ID (e.g. `minizilla_N`) immediately and reports `ok: spawn minizilla_N (waiting for ...)` while it waits. It starts the spawn only after every dependency has answered successfully. `AFTER: <coAgentName>_N` (e.g. `AFTER: minizilla_2`) names an existing co-agent, while `AFTER: spawn_K` names the K-th `### ORCA: spawn` block in the same agent answer (counting from 1). A dependency answer with `STATUS: question`, `STATUS: blocked` or `STATUS: plan`, or a cancelled dependency, prevents the spawn and returns control to the agent; the relay timeout also returns control while work is still pending.
+A spawn brief may contain one or more `AFTER:` lines. monarch reserves its `<coAgentName>_N` ID (e.g. `minizilla_N`) immediately and reports `ok: spawn minizilla_N (waiting for ...)` while it waits. It starts the spawn only after every dependency has answered successfully. `AFTER: <coAgentName>_N` (e.g. `AFTER: minizilla_2`) names an existing co-agent, while `AFTER: spawn_K` names the K-th `### ORCA: spawn` block in the same agent answer (counting from 1). A dependency answer with `STATUS: question` or `STATUS: blocked`, or a cancelled dependency, prevents the spawn and returns control to the agent. A `STATUS: plan` answer normally does too, but the dependent spawn starts when the same answer also sends to that co-agent (e.g. `GO`). The relay timeout also returns control while work is still pending.
 
 `ATTACH: spawn_K` resolves to the files staged by that spawn, when the dependent spawn starts. For example:
 
@@ -46,8 +46,8 @@ Requirements: VS Code 1.85+ with the built-in Git extension, an awork account in
 
 ```bash
 cd monarch/vscode
-python build_vsix.py                         # -> monarch-0.26.0.vsix
-code --install-extension monarch-0.26.0.vsix
+python build_vsix.py                         # -> monarch-0.27.0.vsix
+code --install-extension monarch-0.27.0.vsix
 ```
 
 Or in VS Code: Extensions view → `…` → **Install from VSIX…**. `Optional local tests (node, no network): for f in test/*_test.js; do node "$f"; done` – `test/webview_notes_test.js` needs jsdom (`NODE_PATH=<folder>/node_modules`).
@@ -65,7 +65,7 @@ Any awork agent can work with monarch:
 
 1. Import both skills (see above) and add `monarch-main-agent` to your main agent and `monarch-co-agent` to your co-agent.
 2. Add this paragraph to the prompt of the main agent (and the same with `monarch-co-agent` to the prompt of the co-agent): *“All rules for working through monarch are in the skill `monarch-main-agent`. Load it with `load_skill` before you answer a message containing `[monarch context]`, `[monarch relay]` or `[monarch notes]`, output ORCA blocks, delegate to or review co-agents, or save files for the repo in `/workspace/output/`. Load it again when its content is no longer visible in the conversation. If the skill is not available, tell the user; output no ORCA blocks and do not claim that co-agents were started.”*
-3. Add the agents to `monarch.agents` (`agentId`, `coAgentId`, optionally `coAgentName`, see *Settings*). Without `coAgentId` the agent works without co-agents; the skill rules for repo context, notes and files still apply.
+3. Add the agents to `monarch.agents` (`agentId`, `coAgentId`, optionally `coAgentName`, see *Settings*). Without `coAgentId` or `roles` the agent works without co-agents; the skill rules for repo context, notes and files still apply.
 4. Run the test from *Setup per user*.
 
 The skills use the neutral terms *main agent* and *co-agent* and the placeholder `<co_agent_name>_N` for co-agent IDs (e.g. `minizilla_1`). Role, coding style and security rules of your agents stay in their own prompts.
@@ -74,7 +74,7 @@ The skills use the neutral terms *main agent* and *co-agent* and the placeholder
 
 Every user, also the agent owner, does this once:
 
-1. **Install** `monarch-0.26.0.vsix` (see *Installation*) and reload VS Code (Command Palette → **Developer: Reload Window**).
+1. **Install** `monarch-0.27.0.vsix` (see *Installation*) and reload VS Code (Command Palette → **Developer: Reload Window**).
 2. **Sign in:** Open **monarch** in the activity bar and click **Sign in** (or Command Palette → **monarch: Sign in**). The browser opens; log in to awork and select the workspace.
 3. **Check the agents:** Open the **Model** menu in a chat to choose its agent. If an agent shared with you is missing, set **Monarch: Agent Filter** (`monarch.agentFilter`) to `all`.
 4. **Test files:** Start a **new chat** (blue **+**) and send: `Create output/download_test.txt with three lines.`
@@ -111,8 +111,9 @@ All settings are optional. The agent list comes from awork (see `monarch.agentFi
 | `monarch.redirectPort` | `8765` | Local port of the sign-in callback; must match the redirect URI |
 | `monarch.apiBaseUrl` | `https://api.awork.com/api/v1` | awork API base URL |
 | `monarch.agentFilter` | `own` | `own`: agents you created plus agents listed in `monarch.agents`; `all`: every agent shared with you |
-| `monarch.agents` | entry for CodeZilla | Additions per agent, matched by `agentId` (or `name`): `coAgentId` (agent started by `ORCA: spawn`; empty = no co-agents), `coAgentName` (prefix of co-agent IDs; empty = awork name of the co-agent in lower case without spaces, e.g. `minizilla`), `labels` (UI names for `Chat`, `Co-Credits`, `Co-Agenten` display values and `stop`). Agents used as `coAgentId` are not shown in the agent list. |
-| `monarch.relayTimeout` | `600` | Seconds the relay waits before waking the agent with the current state, including the progress of working co-agents; `0` = no limit |
+| `monarch.agents` | entry for CodeZilla | Additions per agent, matched by `agentId` (or `name`): `coAgentId`, `coAgentName`, `labels`, and `roles`. `roles` maps role names to an agent ID (e.g. `{"review":"<agent-id>"}`) or `{"review":{"agentId":"<agent-id>","name":"reviewer"}}`; agents in `roles` are hidden like `coAgentId`. |
+| `monarch.autoCommit` | `off` | `off`: disabled; `commit` and `push`: after an answer writes files, commit only the successfully written repo paths from that answer (agent-written files and files written by `ORCA: commit`; `.monarch/` excluded, ignored files skipped). The message is the first non-empty line of the `### ORCA: commit` body, with whitespace normalized and truncated to 10 words; otherwise `<agent>: <n> files updated`. `push` starts `git push` to the upstream only after a successful commit, without waiting or pulling; no upstream is reported as info and push failures show a warning. |
+| `monarch.relayTimeout` | `600` | Seconds the relay waits before waking the agent with the current state, including pending co-agent progress; `0` = no limit |
 | `monarch.pollInterval` | `3` | Seconds between status checks |
 | `monarch.maxFolderMB` | `20` | Max. size of a folder or file attachment |
 | `monarch.autoSnapshot` | `off` | `spawn`: attach the repo snapshot to every `ORCA: spawn` (once, also if the brief has `ATTACH: repo-snapshot`); `off`: only on `ATTACH: repo-snapshot` |
@@ -120,7 +121,7 @@ All settings are optional. The agent list comes from awork (see `monarch.agentFi
 | `monarch.normalizeSuffixCopies` | `true` | A co-agent file `X-<n>.<ext>` (n ≥ 1) is staged as `X.<ext>` if `X.<ext>` is in the repo, staged or in the same answer; with several copies in one answer the highest `n` wins |
 | `monarch.normalizeLineEndings` | `false` | `true`: co-agent text files with CRLF are converted to LF when LF is expected; otherwise only a warning |
 | `monarch.relayDiff` | `inline` | Diffs of newly staged co-agent files in the relay: `inline`, `attach` (always as `<name>.diff` attachment) or `off` |
-| `monarch.relayDiffMaxKB` | `40` | Max. total size of inline diffs per relay; the largest diffs beyond it are attached instead |
+| `monarch.relayDiffMaxKB` | `16` | Max. total size of inline diffs per relay; the largest diffs beyond it are attached instead |
 | `monarch.notesPosition` | `left` | Side of the notes pane next to all chats: `left` or `right`; changes apply immediately |
 | `monarch.actionBarPosition` | `right` | Side of the action bar (**+**, **History**, **Notes**) next to all chats: `right` or `left`; it is always the outermost column; changes apply immediately |
 | `monarch.newChatPosition` | `right` | Side where a new chat area opened by **+** or `monarch.addChat` opens: `right` or `left`; changes apply immediately without moving open areas |
@@ -141,8 +142,8 @@ All settings are optional. The agent list comes from awork (see `monarch.agentFi
 | Notes (note sheet) | In the action bar: shows or hides the notes pane, which spans the full height beside all chats on the left or right according to `monarch.notesPosition`; the visibility setting applies to all chats. |
 | History (clock) | Chats of the selected agent from all repos (max. 100), newest first, with repo name and date; click to open a chat in the active area, or focus its existing area; ✕ removes it from the list (the chat stays in awork). |
 | New chat (blue +) | Click **+** to open a new chat beside the open chats, on the side configured by `monarch.newChatPosition`; it carries over the active area’s repo and agent and becomes active. **Ctrl/Cmd+click** on **+** imports a chat from awork into the active area. |
-| Terminal | Each chat has a **Terminal** button in its bottom row; it opens or shows the `monarch: <repo>` terminal in the chat's repo in the panel. A newly opened terminal activates the repo's virtual environment (`.venv`, otherwise `venv`, in the repo root) when there is one. The **Terminal** code-block action uses it. |
-| Bottom row | Each chat has its repo button, **Terminal**, **×** (when available, close; the chat stays in History), and **Send** or **Stop**. The close button is available with at least 2 chats when no agent or co-agent is working or waiting and no files are staged. With at least 2 chats, press the repo button and drag it to the left or right to move the chat; a line shows the target position, Esc cancels. A short click opens the repo list as before. |
+| Terminal | Each chat has a **Terminal** button in its bottom row; it opens or shows the `monarch: <repo>` terminal. A new terminal is split next to the active terminal, otherwise the last terminal; without terminals, it opens in the panel. As soon as its shell is ready, it activates the repo's virtual environment (`.venv`, otherwise `venv`, in the repo root), using shell integration for up to 3 s, then sending activation directly. The **Terminal** code-block action uses it. |
+| Bottom row | Each chat has its repo button, **Terminal**, **×** (when available, close; the chat stays in History), and **Send** or **Stop**. The close button is available with at least 2 chats when no agent or co-agent is working or waiting and no files are staged. With at least 2 chats, drag the repo button to move its chat: the target applies as soon as the pointer is one third into another chat, which is dimmed while it is the target; the dragged chat stays visible. No lines are shown; Esc cancels. A short click opens the repo list as before. |
 | Message times | Every message shows its time; a thin line with the date separates messages from different days. |
 | Row above the input | **+** (attachments), the **Chat**, **Co-Credits**, and **Co-Agenten** values as plain text styled like the **Model** button (no pills; unknown values show `?`; no limits or warning color), and the **Model** menu. The values are centered in the space between **+** and **Model**; when space is short, the **Model** button is truncated first. |
 | **+** (attachments) | Opens a small menu to the right of the button, **Current file** at the height of **+**: **Current file** attaches the file of the active editor tab (also Markdown preview, images, notebooks, diffs), otherwise the last active file, as single file. **Files** and **Folder** open the file dialog for files or folders. Everything picked with **Files** and **Folder** is sent together as one `attachments.zip` with paths relative to the repo root (files outside the repo under their file name; folders without `.git`, `node_modules`, `__pycache__`, `.venv`, `*.pyc` and `files.exclude`). Attachments appear as blue chips above the input; click a chip to remove it. Max. 20 attachments and `maxFolderMB` per file or folder |
@@ -199,7 +200,7 @@ The matching rule is part of the skill `monarch-main-agent` (`skills/monarch-mai
 
 ### Files written into the repo
 
-The agent saves its files in `/workspace/output/` with their repo path (e.g. `/workspace/output/src/app.py` → `src/app.py`). awork lists every file created or changed in a run at the agent's answer, with a download link. After each answer monarch downloads these files and writes them into the repo of this chat; existing files are overwritten. Text files are written as undoable edits. Only paths inside the repo are written (no absolute paths, no `..`, nothing in `.git`), Python caches never. Written files appear as links in the chat; a click opens the file in the editor (images and binary files with the matching viewer). Files that could not be downloaded or written are shown as warning below the answer, e.g. `package.json not downloaded (HTTP 403)`.
+The agent saves its files in `/workspace/output/` with their repo path (e.g. `/workspace/output/src/app.py` → `src/app.py`). awork lists every file created or changed in a run at the agent's answer, with a download link. After each answer monarch downloads these files and writes them into the repo of this chat; existing files are overwritten. Text files are written as undoable edits. Only paths inside the repo are written (no absolute paths, no `..`, nothing in `.git`), Python caches never. Files in `/workspace/output/_chat/` are instead written to `.monarch/downloads/` for download only, not committed. Written files appear as links in the chat; a click opens the file in the editor (images and binary files with the matching viewer). Files that could not be downloaded or written are shown as warning below the answer, e.g. `package.json not downloaded (HTTP 403)`.
 
 Co-agent files are not written directly: monarch downloads them when the co-agent answers and keeps them staged outside the repo (latest version per path) until the agent sends `### ORCA: commit`. Failed downloads of co-agent files are shown as yellow warning box and reported to the agent. A new chat discards staged files.
 
@@ -211,20 +212,23 @@ Every message to a co-agent starts with a fixed line `[monarch files] …`: deli
 
 ### Co-agents (ORCA commands)
 
-An agent with `coAgentId` controls co-agents with blocks at the end of its answer:
+An agent with `coAgentId` or `roles` configured controls co-agents with blocks at the end of its answer:
 
 | Block | Effect |
 |---|---|
-| `### ORCA: spawn` + brief | Start a co-agent (`<coAgentName>_N`) |
+| `### ORCA: spawn` + brief | Start a co-agent (`<coAgentName>_N`); the repo-root `AGENTS.md` is attached automatically to every spawn once, never to `send` |
+| `ROLE: <role>` in a spawn brief | Select the agent from `roles`; aliases are `worker` → `code` and `reviewer` → `review`. If the role has no entry, use `coAgentId`. IDs use the selected role agent's name and share one counter |
+| `TIMEOUT: <seconds>` in a spawn brief | The relay waits at least this many seconds while this co-agent is working or waiting; ignored when `monarch.relayTimeout` is `0` |
+| `REVIEW: A|B` in a spawn brief | `A`: no diffs for this co-agent, only `diffs: not shown (REVIEW: A), use inspect if needed`; default `B` |
 | `### ORCA: send <id>` + message | Message to a co-agent |
 | `### ORCA: cancel <id>` | Stop one co-agent |
 | `### ORCA: wait` | Keep waiting |
 | `### ORCA: inspect` + `ATTACH:` lines | For special cases (relay diffs normally replace it): send files to the agent for its own review, at once: `ATTACH: <co-agent id>` (all its staged files), `ATTACH: <repo path>` (staged version, else local repo), `ATTACH: repo:<repo path>` (local repo version, e.g. the base of a staged file); max. 20 files per answer. Wakes no co-agent and writes nothing. Not allowed in the same answer as `spawn`, `send`, `wait`, `commit` or `stopzilla` |
 | `### ORCA: notes` + complete new notes | Replace the notes of this chat (empty = clear); refused if the user changed them after the agent's last message, then the agent is woken with the current notes. Wakes no co-agent, works without `coAgentId` |
-| `### ORCA: commit` | Write all staged co-agent files into the repo; failed ones stay staged |
+| `### ORCA: commit` | Write all staged co-agent files into the repo; failed ones stay staged. With no staged files, it is accepted if this answer wrote own files. The body may carry the auto-commit message |
 | `### ORCA: stopzilla` | Stop all co-agents, close the job |
 
-monarch wakes the agent with a `[monarch relay]` message when all working co-agents have answered, when one answers with `STATUS: question`/`blocked`/`plan`, or after `relayTimeout`. After `relayTimeout` the message has a `progress (working co-agents):` part with the number of steps and the last 3 steps of each working co-agent (`- minizilla_2: 14 steps, last: … | … | …`), read from its run events for at most 5 s; without readable events it says `steps not readable`. It lists the staged files of each co-agent (`files (staged, not in the repo yet): …`), download warnings and the credits of agent and co-agents separately (`credits: agent 120, co-agents 340`); no files are attached. After `inspect`, monarch answers at once with a `[monarch relay] inspect` message: the files as attachments, a list `<file name> = <repo path>, <source>` (`staged by <co-agent id>` or `local repo`; equal names get `-2`, `-3`, …) and the files that could not be attached. A line `ATTACH: <repo path>` in a brief or message attaches that file (staged version first, else from the local repo, `maxFolderMB` each); `ATTACH: <co-agent id>` attaches all staged files of that co-agent; max. 20 files per message. Commands that exceed attachment or snapshot limits are refused and reported to the agent.
+monarch wakes the agent with a `[monarch relay]` message when all working co-agents have answered, when one answers with `STATUS: question`/`blocked`/`plan`, or after `relayTimeout`. After `relayTimeout`, `progress` always lists every pending co-agent, including waiting spawns; if run events are unreadable, the co-agent is still listed as `steps not readable`. It also lists the staged files of each co-agent (`files (staged, not in the repo yet): …`), download warnings and the credits of agent and co-agents separately (`credits: agent 120, co-agents 340`); no files are attached. After `inspect`, monarch answers at once with a `[monarch relay] inspect` message: the files as attachments, a list `<file name> = <repo path>, <source>` (`staged by <co-agent id>` or `local repo`; equal names get `-2`, `-3`, …) and the files that could not be attached. A line `ATTACH: <repo path>` in a brief or message attaches that file (staged version first, else from the local repo, `maxFolderMB` each); `ATTACH: <co-agent id>` attaches all staged files of that co-agent; max. 20 files per message. Commands that exceed attachment or snapshot limits are refused and reported to the agent.
 
 `ATTACH: repo-snapshot` in a spawn or send (not in `inspect`) attaches `repo-snapshot.zip`: every file of `git ls-files -co --exclude-standard` in the workspace folder (tracked plus untracked, not ignored, including local changes not pushed), with all staged co-agent files on top (latest version per path), never `.git`, `.monarch/` or Python caches, plus `SNAPSHOT.md` in the archive root (branch, HEAD, locally changed files, overlaid staged files with `staged by <id>`, deleted files as “nicht enthalten”). It counts as one of the 20 attachments. The command line in the relay shows `repo-snapshot.zip = <branch>@<sha7> + <n> staged`; for a spawn that waited for `AFTER:` the same line appears as `repo-snapshot: …` in that co-agent's relay part. Above `monarch.maxSnapshotMB` the command is refused with the 5 largest folders. Requires git on the PATH. Co-agents have internet access (checked with `curl -sI https://nodejs.org` → HTTP 200 and `pip download pytest` → ok), so project setups that download tools can run from the snapshot; unpack it to `/tmp`, because `git clone` into `/workspace/...` fails in the sandbox (`chmod on .git/config.lock`).
 

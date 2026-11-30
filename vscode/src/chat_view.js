@@ -89,9 +89,15 @@ function merge_agents(aworks, overrides, { filter = 'all', me_id = null } = {}) 
     const merged = aworks.filter(agent => agent.id && !agent.isArchived && wanted(agent)).map(agent => {
         const override = override_of(agent);
         const labels = override.labels || {};
-        return { agentId: agent.id, name: agent.name || 'Agent', has_image: Boolean(agent.hasImage), coAgentId: override.coAgentId || '', coAgentName: override.coAgentName || co_agent_name(override.coAgentId), labels: { ...default_labels, ...labels, chat: labels.chat || labels.credits || default_labels.chat } };
+        const roles_setting = override.roles && typeof override.roles === 'object' && !Array.isArray(override.roles) ? override.roles : {};
+        const roles = Object.fromEntries(Object.entries(roles_setting).flatMap(([role, value]) => {
+            const agentId = typeof value === 'string' ? value : value?.agentId;
+            if (!agentId) return [];
+            return [[role.trim().toLowerCase(), { agentId, name: value?.name || co_agent_name(agentId) }]];
+        }));
+        return { agentId: agent.id, name: agent.name || 'Agent', has_image: Boolean(agent.hasImage), coAgentId: override.coAgentId || '', coAgentName: override.coAgentName || co_agent_name(override.coAgentId), roles, labels: { ...default_labels, ...labels, chat: labels.chat || labels.credits || default_labels.chat } };
     });
-    const co_agent_ids = new Set(merged.map(agent => agent.coAgentId).filter(Boolean));
+    const co_agent_ids = new Set(merged.flatMap(agent => [agent.coAgentId, ...Object.values(agent.roles).map(role => role.agentId)]).filter(Boolean));
     return merged.filter(agent => !co_agent_ids.has(agent.agentId)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -108,6 +114,7 @@ class ChatView {
     constructor(context, client, oauth, options = {}) {
         Object.assign(this, { context, client, oauth, port: null, port_disposables: [], sessions: new Map(), attachments: [], avatars: new Map(), user_avatar: null, me: null, agent_list: null, models: new Map(), last_file: null, last_editor: null, sync_timer: null, disposables: [], open_question: false, unseen: false });
         this.id = crypto.randomUUID();
+        this.terminal_ready_ms = options.terminal_ready_ms ?? 3000;
         this.options = { repo: null, colors: null, on_change: () => {}, reveal_thread: () => false, window_idle: () => false, ...options };
         this.agent_id = options.agent_id ?? context.workspaceState.get('monarch.agent');
         this.repo = this.options.repo || null;
@@ -229,7 +236,7 @@ class ChatView {
 
     _limits() {
         const config = _config();
-        return Object.fromEntries(['relayTimeout', 'pollInterval', 'syncInterval', 'maxFolderMB', 'autoSnapshot', 'maxSnapshotMB', 'normalizeSuffixCopies', 'normalizeLineEndings', 'relayDiff', 'relayDiffMaxKB'].map(key => [key, config.get(key)]));
+        return Object.fromEntries(['relayTimeout', 'pollInterval', 'syncInterval', 'maxFolderMB', 'autoSnapshot', 'maxSnapshotMB', 'normalizeSuffixCopies', 'normalizeLineEndings', 'relayDiff', 'relayDiffMaxKB', 'autoCommit'].map(key => [key, config.get(key)]));
     }
 
     async _models(agent) {
@@ -374,7 +381,7 @@ class ChatView {
                 this.agent_id = message.id;
                 await this.refresh();
             },
-            terminal: () => this._terminal(),
+            terminal: async () => await this._terminal(),
             list_repos: async () => {
                 let items = [];
                 try {
@@ -712,6 +719,17 @@ class ChatView {
     }
 
     _terminal() {
+        if (this.terminal_pending) return this.terminal_pending;
+        const pending = this._open_terminal();
+        this.terminal_pending = pending;
+        pending.then(
+            () => { if (this.terminal_pending === pending) this.terminal_pending = null; },
+            () => { if (this.terminal_pending === pending) this.terminal_pending = null; },
+        );
+        return pending;
+    }
+
+    async _open_terminal() {
         const folder = this._folder();
         if (!folder) throw new Notice('No folder open.');
         const name = `monarch: ${folder.name}`;
@@ -720,17 +738,79 @@ class ChatView {
             existing.show();
             return existing;
         }
-        const location = vscode.TerminalLocation.Panel;
+        const active = vscode.window.activeTerminal;
+        const parent = active && active.exitStatus === undefined ? active : [...vscode.window.terminals].reverse().find(terminal => terminal.exitStatus === undefined);
+        const location = parent ? { parentTerminal: parent } : vscode.TerminalLocation.Panel;
         const terminal = vscode.window.createTerminal({ name, cwd: folder.uri, color: new vscode.ThemeColor(this.colors.color(folder.name).theme), iconPath: new vscode.ThemeIcon('terminal'), location });
-        const command = venv_command(folder.uri.fsPath, vscode.env?.shell || '');
-        if (command) terminal.sendText(command, true);
         terminal.show();
+        const command = venv_command(folder.uri.fsPath, vscode.env?.shell || '');
+        if (command) await this._send_venv_command(terminal, command);
         return terminal;
+    }
+
+    async _send_venv_command(terminal, command) {
+        const on_integration = vscode.window.onDidChangeTerminalShellIntegration;
+        if (typeof on_integration !== 'function') {
+            terminal.sendText(command, true);
+            return;
+        }
+        if (terminal.shellIntegration) {
+            terminal.shellIntegration.executeCommand(command);
+            return;
+        }
+        await new Promise((resolve, reject) => {
+            let settled = false;
+            let integration_listener;
+            let close_listener;
+            const timer = setTimeout(() => finish(() => terminal.sendText(command, true)), this.terminal_ready_ms);
+            const dispose = listener => {
+                try { listener?.dispose(); } catch {}
+            };
+            const keep_or_dispose = (key, listener) => {
+                if (settled) dispose(listener);
+                else if (key === 'integration') integration_listener = listener;
+                else close_listener = listener;
+            };
+            const finish = action => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                dispose(integration_listener);
+                dispose(close_listener);
+                try {
+                    action();
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            };
+            try {
+                keep_or_dispose('integration', on_integration(event => {
+                    if (event.terminal !== terminal) return;
+                    const shell_integration = event.shellIntegration || terminal.shellIntegration;
+                    if (shell_integration) finish(() => shell_integration.executeCommand(command));
+                }));
+                if (typeof vscode.window.onDidCloseTerminal === 'function') {
+                    keep_or_dispose('close', vscode.window.onDidCloseTerminal(closed => {
+                        if (closed === terminal) finish(() => {});
+                    }));
+                }
+                if (terminal.shellIntegration) finish(() => terminal.shellIntegration.executeCommand(command));
+            } catch (error) {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timer);
+                    dispose(integration_listener);
+                    dispose(close_listener);
+                    reject(error);
+                }
+            }
+        });
     }
 
     /** Put code into the active terminal (or a new one) without running it. */
     async _to_terminal(code) {
-        const terminal = this._folder() ? this._terminal() : (vscode.window.activeTerminal || vscode.window.createTerminal('monarch'));
+        const terminal = this._folder() ? await this._terminal() : (vscode.window.activeTerminal || vscode.window.createTerminal('monarch'));
         terminal.show();
         const text = code.replace(/\s+$/, '');
         if (!text.includes('\n')) return terminal.sendText(text, false);

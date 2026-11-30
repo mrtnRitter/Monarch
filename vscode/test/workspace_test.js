@@ -25,7 +25,12 @@ const vscode = {
         },
     },
 };
-const git = { eol_default: async () => 'lf', repo_state: async () => ({}) };
+const git = {
+    eol_default: async () => 'lf',
+    repo_state: async () => ({}),
+    commit_paths: async (root, paths, message, options) => ({ root, paths, message, options }),
+    push_upstream: async (root, options) => ({ root, options }),
+};
 const original_load = Module._load;
 Module._load = function (request, parent, is_main) {
     if (request === 'vscode') return vscode;
@@ -49,6 +54,14 @@ async function main() {
 
     const no_root = workspace.make_workspace_adapter(() => null);
     await assert.rejects(no_root.read('y'), /no folder open/);
+    await assert.rejects(no_root.commit(['x'], 'message'), /no folder open/);
+    await assert.rejects(no_root.push(), /no folder open/);
+
+    const controller = new AbortController();
+    assert.deepEqual(await adapter.commit(['out.txt'], 'message', { signal: controller.signal }), {
+        root: '/r/A', paths: ['out.txt'], message: 'message', options: { signal: controller.signal },
+    });
+    assert.deepEqual(await adapter.push({ signal: controller.signal }), { root: '/r/A', options: { signal: controller.signal } });
 
     const temp_root = await fs.mkdtemp(path.join(os.tmpdir(), 'monarch-repos-'));
     try {

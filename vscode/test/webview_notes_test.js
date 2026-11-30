@@ -245,7 +245,8 @@ try {
     const css = fs.readFileSync(path.join(__dirname, '../media/chat.css'), 'utf8');
     assert.match(css, /\.areas\s*\{[^}]*overflow-x:\s*auto/s);
     assert.match(css, /\.area-sash, \.group-sash\s*\{[^}]*flex:\s*0 0 4px/s);
-    assert.match(css, /\.area.active\s*\{[^}]*inset 0 2px 0 var\(--vscode-focusBorder\)/);
+    assert.doesNotMatch(css, /\.area\.active\s*\{/);
+    assert.match(css, /\.area\.drop-target\s*\{[^}]*opacity:\s*0\.5/);
     assert.doesNotMatch(css, /\.adjust-/);
     assert.doesNotMatch(css, /\.notes-group-arrow|\.notes-group\.expanded/);
 

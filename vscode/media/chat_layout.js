@@ -21,8 +21,14 @@
             next[index + 1] = (pair_px - updated_first_px) / total_px;
             return next;
         },
-        drop_index(mids, x) {
-            return mids.filter(mid => mid < x).length;
+        drag_target(rects, start_index, x, fraction = 1 / 3) {
+            let right_target = -1;
+            let left_target = -1;
+            rects.forEach((rect, index) => {
+                if (index > start_index && x >= rect.left + rect.width * fraction) right_target = index;
+                if (index < start_index && x <= rect.left + rect.width * (1 - fraction) && left_target < 0) left_target = index;
+            });
+            return right_target >= 0 ? right_target : left_target >= 0 ? left_target : start_index;
         },
         move_item(items, from, to) {
             const next = items.slice();

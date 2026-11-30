@@ -20,22 +20,47 @@ function _throw_if_aborted(signal) {
     throw error;
 }
 
-/** Run a bounded Git command and return its UTF-8 stdout. */
-function run_git(cwd, args, { signal, timeout_ms = 15000 } = {}) {
+/** Convert a failed Git process into the public error format. */
+function _git_failure(args, error, stderr) {
+    if (_is_abort(error)) return error;
+    const stderr_line = String(stderr || '').split(/\r?\n/, 1)[0].trim();
+    return new Error(`git ${args[0]} failed: ${stderr_line || error.message}`);
+}
+
+/** Run Git with accepted exit statuses and optional stdin. */
+function _exec_git(cwd, args, { signal, timeout_ms = 15000, env } = {}, accepted_codes = [], stdin = null) {
     return new Promise((resolve, reject) => {
-        execFile('git', args, { cwd, signal, timeout: timeout_ms, maxBuffer: max_buffer, windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
+        _throw_if_aborted(signal);
+        const child = execFile('git', args, {
+            cwd,
+            signal,
+            timeout: timeout_ms,
+            maxBuffer: max_buffer,
+            windowsHide: true,
+            encoding: 'utf8',
+            env: { ...process.env, ...env },
+        }, (error, stdout, stderr) => {
             if (!error) {
-                resolve(stdout);
+                resolve({ stdout, stderr, code: 0 });
                 return;
             }
             if (_is_abort(error)) {
                 reject(error);
                 return;
             }
-            const stderr_line = String(stderr || '').split(/\r?\n/, 1)[0].trim();
-            reject(new Error(`git ${args[0]} failed: ${stderr_line || error.message}`));
+            if (accepted_codes.includes(error.code)) {
+                resolve({ stdout, stderr, code: error.code });
+                return;
+            }
+            reject(_git_failure(args, error, stderr));
         });
+        if (stdin !== null) child.stdin.end(stdin);
     });
+}
+
+/** Run a bounded Git command and return its UTF-8 stdout. */
+async function run_git(cwd, args, { signal, timeout_ms = 15000, env } = {}) {
+    return (await _exec_git(cwd, args, { signal, timeout_ms, env })).stdout;
 }
 
 /** Return an explicit .gitattributes default or the majority index line ending. */
@@ -196,4 +221,61 @@ async function repo_state(cwd, { signal } = {}) {
     };
 }
 
-module.exports = { run_git, eol_default, repo_state, repo_info };
+
+/** Commit only safe, selected workspace paths. */
+async function commit_paths(cwd, paths, message, { signal, timeout_ms = 15000 } = {}) {
+    let inside_work_tree;
+    try {
+        inside_work_tree = (await run_git(cwd, ['rev-parse', '--is-inside-work-tree'], { signal, timeout_ms })).trim() === 'true';
+    } catch (error) {
+        if (_is_abort(error)) throw error;
+        if (/not a git repository|must be run in a work tree/i.test(error.message)) {
+            return { status: 'skipped', reason: 'not a git repository', paths: [] };
+        }
+        throw error;
+    }
+    if (!inside_work_tree) return { status: 'skipped', reason: 'not a git repository', paths: [] };
+
+    const candidates = [...new Set((Array.isArray(paths) ? paths : []).filter(file_path =>
+        typeof file_path === 'string' && safe_rel_path(file_path) === file_path && !is_junk(file_path)
+        && file_path !== '.monarch' && !file_path.startsWith('.monarch/'),
+    ))];
+    if (!candidates.length) return { status: 'skipped', reason: 'no files to commit', paths: [] };
+
+    const ignored_result = await _exec_git(cwd, ['check-ignore', '-z', '--stdin', '--no-index'], { signal, timeout_ms }, [1], `${candidates.join('\0')}\0`);
+    const ignored = new Set(ignored_result.stdout.split('\0').filter(Boolean));
+    const selected = candidates.filter(file_path => !ignored.has(file_path));
+    if (!selected.length) return { status: 'skipped', reason: 'no files to commit', paths: [] };
+
+    await run_git(cwd, ['add', '--', ...selected], { signal, timeout_ms });
+    const staged = await _exec_git(cwd, ['diff', '--cached', '--quiet', '--', ...selected], { signal, timeout_ms }, [1]);
+    if (staged.code === 0) return { status: 'skipped', reason: 'no changes', paths: [] };
+
+    await run_git(cwd, ['commit', '-m', message, '--', ...selected], { signal, timeout_ms });
+    const sha = (await run_git(cwd, ['rev-parse', '--short', 'HEAD'], { signal, timeout_ms })).trim();
+    return { status: 'committed', sha, paths: selected };
+}
+
+/** Push the current branch to its configured upstream without prompting. */
+async function push_upstream(cwd, { signal, timeout_ms = 60000 } = {}) {
+    let upstream;
+    try {
+        upstream = (await run_git(cwd, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], { signal, timeout_ms })).trim();
+    } catch (error) {
+        if (_is_abort(error)) throw error;
+        if (/no upstream configured|upstream branch.*not stored/i.test(error.message)) {
+            return { status: 'skipped', reason: 'no upstream' };
+        }
+        throw error;
+    }
+    if (!upstream) return { status: 'skipped', reason: 'no upstream' };
+
+    await run_git(cwd, ['push'], {
+        signal,
+        timeout_ms,
+        env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+    });
+    return { status: 'pushed', upstream };
+}
+
+module.exports = { run_git, eol_default, repo_state, repo_info, commit_paths, push_upstream };

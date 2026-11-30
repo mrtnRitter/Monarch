@@ -6,7 +6,7 @@ const { promisify } = require('node:util');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { run_git, eol_default, repo_state, repo_info } = require('../src/git');
+const { run_git, eol_default, repo_state, repo_info, commit_paths, push_upstream } = require('../src/git');
 
 const exec_file = promisify(execFile);
 const git_timeout_ms = 5000;
@@ -14,6 +14,13 @@ const git_timeout_ms = 5000;
 async function git(cwd, args) {
     const { stdout } = await exec_file('git', args, { cwd, encoding: 'utf8', timeout: git_timeout_ms, windowsHide: true });
     return stdout;
+}
+
+async function init_repo(root) {
+    await fs.mkdir(root, { recursive: true });
+    await git(root, ['init', '-q', '-b', 'main']);
+    await git(root, ['config', 'user.name', 'Test User']);
+    await git(root, ['config', 'user.email', 'test@example.invalid']);
 }
 
 async function write_file(root, relative_path, content) {
@@ -131,6 +138,73 @@ async function main() {
         const empty_state = await repo_state(empty_repo);
         assert.equal(empty_state.head, null);
         assert.deepEqual(empty_state.files.map(file => file.path), ['only.txt']);
+
+        const commit_repo = path.join(temp_root, 'commit-repo');
+        await init_repo(commit_repo);
+        await write_file(commit_repo, 'selected.txt', 'selected\n');
+        await write_file(commit_repo, 'staged-other.txt', 'keep staged\n');
+        await git(commit_repo, ['add', 'staged-other.txt']);
+        const quoted_message = 'Commit "über"';
+        const committed = await commit_paths(commit_repo, ['selected.txt', 'selected.txt'], quoted_message);
+        assert.equal(committed.status, 'committed');
+        assert.deepEqual(committed.paths, ['selected.txt']);
+        assert.match(committed.sha, /^[0-9a-f]+$/);
+        assert.equal((await git(commit_repo, ['show', '--format=', '--name-only', 'HEAD'])).trim(), 'selected.txt');
+        assert.equal((await git(commit_repo, ['log', '-1', '--format=%s'])).trim(), quoted_message);
+        assert.match(await git(commit_repo, ['diff', '--cached', '--name-only']), /staged-other\.txt/);
+
+        await write_file(commit_repo, '.gitignore', 'ignored/\n');
+        await write_file(commit_repo, '.monarch/x', 'private\n');
+        await write_file(commit_repo, 'ignored/x', 'ignored\n');
+        const filtered = await commit_paths(commit_repo, ['.monarch/x', 'ignored/x', '../escape', '.monarch', 'ignored/x']);
+        assert.deepEqual(filtered, { status: 'skipped', reason: 'no files to commit', paths: [] });
+        const unchanged = await commit_paths(commit_repo, ['selected.txt']);
+        assert.deepEqual(unchanged, { status: 'skipped', reason: 'no changes', paths: [] });
+        assert.deepEqual(await commit_paths(empty_dir, ['anything']), { status: 'skipped', reason: 'not a git repository', paths: [] });
+
+        const first_commit_repo = path.join(temp_root, 'first-commit-repo');
+        await init_repo(first_commit_repo);
+        await write_file(first_commit_repo, 'first.txt', 'first\n');
+        const first_commit = await commit_paths(first_commit_repo, ['first.txt'], 'first commit');
+        assert.equal(first_commit.status, 'committed');
+        assert.deepEqual(first_commit.paths, ['first.txt']);
+        assert.equal((await git(first_commit_repo, ['log', '-1', '--format=%s'])).trim(), 'first commit');
+
+        const env_ident = await run_git(commit_repo, ['var', 'GIT_AUTHOR_IDENT'], {
+            env: { GIT_AUTHOR_NAME: 'Env User', GIT_AUTHOR_EMAIL: 'env@example.invalid' },
+        });
+        assert.match(env_ident, /^Env User <env@example\.invalid> /);
+
+        const push_repo = path.join(temp_root, 'push-repo');
+        const push_remote = path.join(temp_root, 'push-remote.git');
+        await init_repo(push_repo);
+        await git(temp_root, ['init', '--bare', '-q', push_remote]);
+        await write_file(push_repo, 'push.txt', 'push\n');
+        await git(push_repo, ['add', 'push.txt']);
+        await git(push_repo, ['commit', '-m', 'before push']);
+        await git(push_repo, ['remote', 'add', 'origin', push_remote]);
+        await git(push_repo, ['push', '-q', '-u', 'origin', 'main']);
+        await write_file(push_repo, 'push.txt', 'pushed update\n');
+        const pushed_commit = await commit_paths(push_repo, ['push.txt'], 'push update');
+        const pushed = await push_upstream(push_repo);
+        assert.deepEqual(pushed, { status: 'pushed', upstream: 'origin/main' });
+        assert.equal((await git(push_remote, ['rev-parse', 'refs/heads/main'])).trim().startsWith(pushed_commit.sha), true);
+
+        const no_upstream_repo = path.join(temp_root, 'no-upstream-repo');
+        await init_repo(no_upstream_repo);
+        await write_file(no_upstream_repo, 'file.txt', 'content\n');
+        await git(no_upstream_repo, ['add', 'file.txt']);
+        await git(no_upstream_repo, ['commit', '-m', 'initial']);
+        assert.deepEqual(await push_upstream(no_upstream_repo), { status: 'skipped', reason: 'no upstream' });
+
+        await fs.rm(push_remote, { recursive: true, force: true });
+        const failed_push_started = Date.now();
+        await assert.rejects(push_upstream(push_repo, { timeout_ms: 1200 }), /git push failed:/);
+        assert.ok(Date.now() - failed_push_started < 5000, 'push failure exceeded 5 seconds');
+
+        const aborted_commit = new AbortController();
+        aborted_commit.abort();
+        await assert.rejects(commit_paths(commit_repo, ['selected.txt'], 'aborted', { signal: aborted_commit.signal }), error => error.name === 'AbortError');
     } finally {
         await fs.rm(temp_root, { recursive: true, force: true });
     }

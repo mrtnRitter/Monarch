@@ -19,7 +19,7 @@ Module._load = function (request, parent, is_main) {
     if (request === './workspace' && parent?.filename.endsWith('/src/chat_view.js')) return workspace_mock;
     return original_load.call(this, request, parent, is_main);
 };
-const { ChatView } = require('../src/chat_view');
+const { ChatView, merge_agents } = require('../src/chat_view');
 const { Notice } = require('../src/session');
 Module._load = original_load;
 
@@ -69,6 +69,22 @@ function make_chat(options = {}) {
 }
 
 async function main() {
+    const role_agents = [
+        { id: 'main', name: 'Main' },
+        { id: 'role-string', name: 'String Role' },
+        { id: 'role-object', name: 'Object Role' },
+    ];
+    const merged_roles = merge_agents(role_agents, [{
+        agentId: 'main',
+        roles: { ' Review ': 'role-string', Analysis: { agentId: 'role-object', name: 'reviewzilla' }, ignored: {} },
+    }]);
+    const [main_agent] = merged_roles;
+    assert.deepEqual(merged_roles.map(agent => agent.agentId), ['main']);
+    assert.deepEqual(main_agent.roles, {
+        review: { agentId: 'role-string', name: 'stringrole' },
+        analysis: { agentId: 'role-object', name: 'reviewzilla' },
+    });
+    assert.deepEqual(merge_agents(role_agents, [{ agentId: 'main', roles: { ignored: { name: 'missing id' } } }]).map(agent => agent.agentId), ['main', 'role-object', 'role-string']);
     const a1 = { agentId: 'a1', name: 'Agent 1', labels: {} };
     const a2 = { agentId: 'a2', name: 'Agent 2', labels: {} };
     const default_chat = make_chat();
