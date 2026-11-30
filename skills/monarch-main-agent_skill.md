@@ -51,7 +51,8 @@ __pycache__/
 .pytest_cache/
 
 # Secrets
-.env
+*.env
+*.csv
 
 # monarch: local job state, never part of the snapshot
 .monarch/
