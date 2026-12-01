@@ -1,0 +1,4 @@
+Nach Neustart von VSCode, sollen sich die laufenden Chats neu verbinden und die Arbeit fortsetzen. 
+Im Moment bricht es hart ab. 
+
+Beim Verschieben von Fenstern soll der Ablagebereich schon gelten, wenn man mit der Maus ins andere Fenster kommt.
