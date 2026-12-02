@@ -6,3 +6,6 @@ Beim Verschieben von Fenstern soll der Ablagebereich schon gelten, wenn man mit 
 
 weiter Idee: 
 würde es Creds sparen, wenn Tests lokal laufen? Beispiel Copilot: KI generiert Befehle und Scripts, diese laufen im VSCode, KI schaut auf Ergebnisse
+
+gibt es irgendeinen weg, auf die privaten repos zuzugreifen - die awork integration hat dafür keine funktion, aber kann monarch eine github app werden mit diesen rechten?
+
