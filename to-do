@@ -9,3 +9,27 @@ würde es Creds sparen, wenn Tests lokal laufen? Beispiel Copilot: KI generiert 
 
 gibt es irgendeinen weg, auf die privaten repos zuzugreifen - die awork integration hat dafür keine funktion, aber kann monarch eine github app werden mit diesen rechten?
 
+git -rm soll möglich sein
+
+Agenten aufräumen nach Docs von Q
+
+Projektstruktur: 
+.agent
+    . agent.md
+    . tasks.md
+    . alles weiter, was für monarch und agenten und co-agenten wichtig ist
+
+docs
+    . hier immer eine mission.md (mission log, geplante Releases, abnahmen, die der Mensch machen muss, freie Notizen, Rückfragen, etc)
+
+
+settings aufräumen: agenten mit url direkt in einstellungen, kein edit der json
+manche settings sind sehr technisch und unklar - haben sie überhaupt sinn, je geändert zu werden?
+
+repo-auswahl: wenn ein weiteres Repo gewählt wird, soll immer ein arbeitsbereich angelegt werden - der arbeitsbereich ist dann für monarch immer gültig, ist in den monarch-ordner gespeichert, wird automatisch aktualisiert, user soll sich keine gedanken um arbeitsbereich machen
+
+repo root entfällt, dafür können in repo-auswahl einfach weitere repos geöffnet werden (unter liste mit repos: "öffnen ..." mit Ordner offnen dialog)
+neben repo in liste ein "x" - das repo wird geschlossen und auf dem Arbeitsbereich entfernt
+dazu eine bereich in der liste mit "letzte" und der anzeige der letzen 10 repos - diese können mit klick drauf gleich wieder geöffnet und dem arbeitsbereich hinzugefügt werden
+
+
