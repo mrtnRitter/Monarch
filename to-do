@@ -31,5 +31,3 @@ repo-auswahl: wenn ein weiteres Repo gewählt wird, soll immer ein arbeitsbereic
 repo root entfällt, dafür können in repo-auswahl einfach weitere repos geöffnet werden (unter liste mit repos: "öffnen ..." mit Ordner offnen dialog)
 neben repo in liste ein "x" - das repo wird geschlossen und auf dem Arbeitsbereich entfernt
 dazu eine bereich in der liste mit "letzte" und der anzeige der letzen 10 repos - diese können mit klick drauf gleich wieder geöffnet und dem arbeitsbereich hinzugefügt werden
-
-
