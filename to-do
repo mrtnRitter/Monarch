@@ -9,7 +9,7 @@ würde es Creds sparen, wenn Tests lokal laufen? Beispiel Copilot: KI generiert 
 
 gibt es irgendeinen weg, auf die privaten repos zuzugreifen - die awork integration hat dafür keine funktion, aber kann monarch eine github app werden mit diesen rechten?
 
-git -rm soll möglich sein
+git -rm soll möglich sein, bzw. löschen, umbenennen von files
 
 Agenten aufräumen nach Docs von Q
 
