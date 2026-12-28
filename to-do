@@ -50,3 +50,8 @@ nur Beschlüsse, eigene Entscheidungen und Nachfragen oder normale Chatelemente 
 zeigt credits den gesamten Verbrauch für den Chat an und Co-Credits den Verbrauch nur von den Co-Agenten? Dann muss Martin in seinen Settings Credits lieber eindeutig benennen.
 
 Offen zur Diskussion: wenn wir große Läufe machen, gibt es mehrere Tasks (22 war das höchste, dass ich mal gesehen haben, aber es gibt keine Obergrenze) - im Chat ist es aber schwer nachzuvollziehen, wo der Lauf steht. Wie wäre es mit einen kleinen Fortschrittsbalken, der immer nur erscheint, wenn tatsächlich ein großer Lauf mit Tasks und Co-Agenten gestartet wird. Dort steht dann der aktuelle Step, der vorherige und der nächste. Wenn mehr Platz ist, dann zeigen wir mehr vergangenen und zukünftige Steps, mit Vorrang für die Zukünftigen. Der Balken könnte öber den Chatfenster erscheinen, über der Linie, mit der die Höhe des Chatfensters verändert werden kann. Dazu eine Anzeige, wie lange der Lauf schon läuft und vielleicht ein ETA, falls wir eine Metrik finden. ETA kann grob sein. Im Fortschrittsbalken stellen wir auch dar, wer gerade an was arbeitet. 
+
+Was können wir uns noch hierraus ziehen? https://github.com/georgwinter89-cloud/wave-factory#look-first-without-a-wave
+
+Und das noch - hier ging es um Fragen vom Agenten, wie wir über einen Umweg abholen, weil der offizielle Weg verbuggt war - das wurde nun gefixt:
+https://community.awork.com/t/custom-agent-questions-ask-user-question-options-not-available-to-api-clients-pendinguserquestion-is-null-events-returns-401/4938
