@@ -1,159 +1,151 @@
 # Mission-Log – monarch
 
-Fahrplan ab v0.27.0, gesammelt aus `to-do` (Stand 29.12.2026). Je Release: Ziel, Umfang, Vorschläge, offene Fragen, Abnahme durch Martin. Ein Chat pro Release; den Stand eines laufenden Releases halten `.monarch/tasks.md` und dieser Log.
+Fahrplan ab v0.28.0. Je Release: Ziel, Entscheidungen, offene Fragen, Abnahme durch Martin. Ein Chat pro Release; den Stand eines laufenden Releases halten `.monarch/tasks.md` und dieser Log.
 
-Status: `geplant` · `in Arbeit` · `abgenommen` · `geparkt` · `zur Diskussion`. Offene Fragen sind durchnummeriert (F1, F2, …); eine Antwort wie „F3: ja" reicht.
+Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) · `in Arbeit` · `abgenommen` · `geparkt`. Offene Fragen sind durchnummeriert (F1, F2, …); eine Antwort wie „F8: a" reicht. Beantwortete Fragen werden zu Entscheidungen.
 
 ## Übersicht
 
 | Release | Thema | Voraussetzung | Review | Status |
 |---|---|---|---|---|
-| 0.28.0 | Chat entschlacken, offizielle Rückfragen | – | A, Rückfragen B | geplant |
-| 0.29.0 | Fortsetzen nach Neustart | – | B | geplant |
-| 0.30.0 | Projektstruktur und Agenten | – | A | geplant |
-| 0.31.0 | Repos und Arbeitsbereich | 0.29.0 | B | geplant |
-| 0.32.0 | Einstellungen aufräumen | 0.31.0 | A | geplant |
-| 0.33.0 | Dateien löschen und umbenennen | – | B | geplant |
-| 0.34.0 | Fortschrittsanzeige für große Läufe | 0.30.0 | B | geplant |
-| – | Lokale Tests, private Repos, Ideen aus Wave Factory | – | – | zur Diskussion |
+| 0.28.0 | Chat entschlacken, Statusleiste, offizielle Rückfragen | – | A, Karten B | bereit |
+| 0.29.0 | Fortsetzen nach Neustart | – | B | bereit |
+| 0.30.0 | Projektstruktur und Agenten | – | A | bereit |
+| 0.31.0 | Repos und Arbeitsbereich | 0.29.0 | B | geplant – F8 |
+| 0.32.0 | Einstellungen aufräumen | 0.31.0 | A | bereit |
+| 0.33.0 | Dateien löschen und umbenennen, Relay-Warnungen | 0.28.0 | B | bereit |
+| 0.34.0 | Fortschrittsleiste für große Läufe | 0.30.0 | Dummy A, Daten B | bereit |
+| 0.35.0 | Private Repos | – | B | bereit |
+| 0.36.0 | Screenshots einfügen | – | A, Upload B | bereit |
 
-## 0.28.0 – Chat entschlacken, offizielle Rückfragen
+Vor dem ersten UI-Paket: F19.
+
+## Übergreifend
+
+**Regeln** (gelten ab sofort; mit 0.30.0 in den Skills)
+- **Abnahme durch Martin** prüft, wie sich etwas anfühlt: Reaktion, verständliche Beschriftung, Layout (nichts sprengt es), klare Klickwege, sortierte Konzepte. Ob eine Funktion tut, was sie soll, belegen die Tests.
+- **UI-Regeln:** Bei größeren Anwendungen, besonders mit UI, werden UI- und UX-Regeln vor dem ersten UI-Paket festgelegt; der Hauptagent fragt mindestens einmal danach. Ist unklar, ob eine Anwendung „größer" ist, fragt er.
+- **Der Log hält nur Offenes:** Abgenommene Releases und verworfene Ideen werden entfernt; die Git-Historie reicht.
+
+**Offene Fragen**
+- F19: UI-Regeln für monarch festlegen? monarch ist eine größere Anwendung, und fast jeder Release baut UI (0.28.0, 0.31.0, 0.33.0, 0.34.0, 0.36.0). Vorschlag: ja. DocZilla leitet `docs/ui-rules.md` aus dem heutigen Stand ab (`vscode/media/chat.css`, Layout, Beschriftungen): Sprache und Länge der Texte, Tooltips, Farben und Abstände nur aus VS-Code-Theme-Variablen, Icons, Verhalten im schmalen Fenster. Du nimmst sie ab; danach gilt sie für jedes UI-Paket. Erstes Paket von 0.28.0.
+
+## 0.28.0 – Chat entschlacken, Statusleiste, offizielle Rückfragen
 
 **Ziel:** Im Chat steht nur, was Martin lesen muss. Rückfragen und Freigaben laufen über den offiziellen awork-Weg.
 
-**Umfang**
+**Entscheidungen**
 1. **Ablagebereich beim Verschieben:** Das Ziel gilt, sobald der Zeiger das andere Chatfenster erreicht. Heute erst ein Drittel hinein (`vscode/media/chat_layout.js`, `drag_target(…, fraction = 1 / 3)`).
-2. **Zwischenmeldungen entfernen:** Antworten ohne eigenen Text (nur ORCA-Blöcke, Befehls- und Dateiliste wie `Commands: spawn ×2 · Files: …`) erscheinen nicht mehr als Blase. Sichtbar bleiben Beschlüsse, eigene Entscheidungen, Rückfragen, normale Chatnachrichten sowie Relay- und Agent-Schritte.
-3. **Credits eindeutig benennen.** Antwort auf die Frage aus dem To-Do: **Chat** zeigt heute nur die Credits des Hauptagenten in diesem Chat, ohne Co-Agenten; **Co-Credits** nur die aller Co-Agenten. Eine Gesamtsumme gibt es nicht. Die Beschriftungen kommen aus `labels` in `monarch.agents`.
-4. **Rückfragen über den offiziellen Weg:** awork hat den Fehler behoben ([Community-Thread](https://community.awork.com/t/custom-agent-questions-ask-user-question-options-not-available-to-api-clients-pendinguserquestion-is-null-events-returns-401/4938)). `GET /agents/threads/{threadId}` liefert bei `status: "approval_waiting"` jetzt `pendingUserQuestion` (`toolCallId`, `userQuestion.question`, `options`, `allowCustomText`, `questions[]`) und `pendingBatchConfirmation` (`confirmationId`). Geantwortet wird mit `POST /agents/threads/{threadId}/messages` und `answerToInterruptId`. monarch liest die Optionen heute über den Umweg der Run-Events (`vscode/src/session.js`: `_is_question`, `pending_question`).
+2. **Zwischenmeldungen ausblenden:** Antworten ohne eigenen Text (nur ORCA-Blöcke, Befehls- und Dateiliste wie `Commands: spawn ×2 · Files: …`) erscheinen nicht als Blase, sondern als Schritt in der Schrittzeile, z. B. `Agent: spawn ×2 · 3 Dateien`; die Dateilinks stehen in den aufgeklappten Schritten. Sichtbar bleiben Beschlüsse, eigene Entscheidungen, Rückfragen, normale Chatnachrichten, Relay- und Agent-Schritte sowie Warn- und Fehlerboxen. Ihre Credits zählen weiter.
+3. **Statusleiste über dem Eingabefeld** (ersetzt `Chat …`, `Co-Credits …`, `Co-Agenten …`):
+   - `Credits: <Summe> · <Agent> · <Minis>` – nur Zahlen, ohne Label und ohne `c`; Tooltip je Zahl: „Credits gesamt", „Agent-Credits", „Mini-Credits".
+   - `Minis: <n>` – nur die gerade arbeitenden Co-Agenten.
+   - `Kontext: <n> %` – `contextWindowUsageRatio` des Hauptagenten-Threads (`GET /agents/threads/{threadId}`), ab 80 % in Warnfarbe (F15).
+   - `labels` in `monarch.agents` entfällt samt `stop`; die Texte sind fest.
+4. **Rückfragen über den offiziellen Weg:** `GET /agents/threads/{threadId}` liefert bei `status: "approval_waiting"` `pendingUserQuestion` (`toolCallId`, `userQuestion.question`, `options`, `allowCustomText`, `questions[]` mit `multiSelect`). Antwort: `POST /agents/threads/{threadId}/messages` mit `answerToInterruptId` = `toolCallId`. Der Umweg über die Run-Events entfällt (`vscode/src/session.js`: `_is_question`, `pending_question`). Die Karte kann mehrere Fragen, Mehrfachauswahl und Freitext; der Antworttext hat je Frage eine Zeile `<Frage>: <Antwort>`.
+5. **Freigabekarten** (F1): `pendingBatchConfirmation` wird eine Karte mit `confirmationDetails.confirmationQuestionDe` und den Knöpfen `confirmButtonTextDe` / `cancelButtonTextDe` (ohne Angabe „Freigeben" / „Ablehnen"). Antwort mit `answerToInterruptId` = `confirmationId` und dem Knopftext als `content`. `choices` (z. B. „Immer erlauben"), `formFields` sowie Karten für Konnektoren oder Zugangsdaten bietet monarch nicht an; dort zeigt die Karte den Hinweis, in awork zu antworten.
 
-**Vorschläge**
-- Zu 2: Eine ausgeblendete Antwort wird ein Schritt in der Schrittzeile, z. B. `Agent: spawn ×2 · 3 Dateien`; die Dateilinks stehen in den aufgeklappten Schritten. Ihre Credits zählen weiter, Warn- und Fehlerboxen bleiben sichtbar.
-- Zu 3: Feste Beschriftung statt `labels`, z. B. `Agent 120c · Co 340c · Σ 460c`. `labels` entfällt mit 0.32.0.
-  -ok, aber wir kürzen: "Credits: {Summe} · {Agent} · {Co} (nur die Zahlen, ohne Label). Gehe ich mit der Maus auf eine der Zahlen, kommt ein Tooptip mit "Agent-Credits" und so weiter. "Minis" nennen wir Co-Agenten und wir sehen nur noch die Anzahl der aktuell arbeitenden. 
-- Zu 4: Den Umweg über die Run-Events für Rückfragen entfernen. Neu dazu **Freigabekarten** (Freigeben / Ablehnen) über `pendingBatchConfirmation`: Heute behandelt monarch Agentenfreigaben gar nicht, der Lauf wartet dann auf eine Freigabe in der awork-Web-App.
+**Technik:** Die API-Doku legt den Antworttext für Freigeben / Ablehnen nicht fest. Erkennt awork den Knopftext nicht, bleibt die Freigabe unentschieden: Nichts wird ausgeführt, der Agent fragt neu.
 
-**Offene Fragen**
-- F1: Freigabekarten schon in 0.28.0? Vorschlag: ja, gleiche Codestelle wie die Rückfragen. - ja.
-- F2: Gesamtsumme zusätzlich anzeigen oder nur eindeutig umbenennen? Vorschlag: Summe anzeigen. Ja, ich habe oben dazu geschreiben.
-- Technisch vor dem Paket zu klären, kein Thema für Martin: Inhalt der Antwort für Freigeben / Ablehnen laut aktueller awork-API-Doku.
+**Vor dem Start:** F19.
 
 **Abnahme durch Martin**
-- Chat am Repo-Knopf ziehen: Der Nachbarchat wird Ziel, sobald der Zeiger in ihm ist.
-- Lauf mit Co-Agenten: keine Blasen mehr, die nur Befehle oder Dateien zeigen; die Schrittzeile nennt sie.
-- Rückfrage mit Optionen erscheint als Karte, ein Klick setzt den Lauf fort; Freigaben ebenso (falls F1 = ja).
+- Chat am Repo-Knopf ziehen: Das Ziel wechselt, sobald der Zeiger im Nachbarchat ist; die Markierung ist eindeutig.
+- Lauf mit Minis: Der Verlauf bleibt ruhig, die Schrittzeile ist verständlich, nichts Wichtiges fehlt.
+- Statusleiste: auf einen Blick lesbar, Tooltips klar, auch im schmalen Chatfenster sauber.
+- Rückfrage- und Freigabekarte (der Hauptagent löst beide einmal harmlos aus): klar, was jeder Knopf tut; der Klick reagiert sofort; danach zeigt die Karte die Antwort.
 
 ## 0.29.0 – Fortsetzen nach Neustart
 
 **Ziel:** Nach einem Neustart von VS Code oder **Reload Window** verbinden sich laufende Chats neu und arbeiten weiter. Heute bricht es hart ab.
 
 **Ausgangslage**
-- Schon gespeichert je Chat: Thread, bereitgehaltene Dateien als `{path: {from, url}}`, Job mit Co-Agenten, Zähler (`vscode/src/session.js`, Chat-Defaults).
+- Gespeichert je Chat: Thread, bereitgehaltene Dateien als `{path: {from, url}}`, Job mit Co-Agenten, Zähler (`vscode/src/session.js`, Chat-Defaults).
 - Nur im Speicher: Inhalte der bereitgehaltenen Dateien, Polling, Wartestellen, wartende `AFTER:`-Spawns, Relay-Zeit.
 - Offene Chatbereiche werden nicht wiederhergestellt; jedes neue Fenster startet mit einem neuen Chat.
 - Hauptagent und Co-Agenten laufen in awork weiter, auch wenn VS Code geschlossen ist.
 
-**Umfang**
-- Offene Chatbereiche wiederherstellen: Reihenfolge, Breiten, aktiver Chat.
-- Für jeden Chat mit laufendem Agenten oder offenem Job das Warten wieder aufnehmen: Hauptagent, arbeitende Co-Agenten, wartende `AFTER:`-Spawns.
-- Antworten, die während der Pause fertig wurden, genau einmal verarbeiten: ORCA-Befehle, Dateien, Relay.
-
-**Vorschläge**
-- Bereitgehaltene Dateien beim Bereithalten sofort lokal unter `.monarch/` sichern, nicht nur ihren Link. Ob awork-Downloadlinks ablaufen, ist ungeprüft.
-- Je Thread die zuletzt verarbeitete Nachricht dauerhaft merken, damit nichts doppelt ausgeführt oder gespawnt wird.
-- Relay-Zeit und Laufzeit aus gespeicherten Zeitstempeln weiterrechnen.
-- Neuer Schritt `Relay: resumed after restart (<n> co-agents)`.
-- Ist Voraussetzung für 0.31.0, denn der Wechsel zu einem Arbeitsbereich startet die Erweiterung neu.
-
-**Offene Fragen**
-- F3: Antworten, die komplett während der Pause fertig wurden, wie gewohnt verarbeiten (eigene Dateien des Hauptagenten schreiben, ORCA-Befehle ausführen) oder erst nach einem Klick? Vorschlag: wie gewohnt. - wie gewohnt.
+**Entscheidungen**
+1. Offene Chatbereiche wiederherstellen: Reihenfolge, Breiten, aktiver Chat.
+2. Für jeden Chat mit laufendem Agenten oder offenem Job das Warten wieder aufnehmen: Hauptagent, arbeitende Co-Agenten, wartende `AFTER:`-Spawns.
+3. Antworten, die während der Pause fertig wurden, genau einmal und wie gewohnt verarbeiten (F3): eigene Dateien schreiben, ORCA-Befehle ausführen, Relay.
+4. Bereitgehaltene Dateien beim Bereithalten sofort lokal unter `.monarch/` sichern, nicht nur ihren Link (ob awork-Downloadlinks ablaufen, ist ungeprüft).
+5. Je Thread die zuletzt verarbeitete Nachricht dauerhaft merken, damit nichts doppelt ausgeführt oder gespawnt wird.
+6. Relay-Zeit und Laufzeit aus gespeicherten Zeitstempeln weiterrechnen.
+7. Neuer Schritt `Relay: resumed after restart (<n> co-agents)`.
 
 **Abnahme durch Martin**
-- Lauf mit arbeitenden Co-Agenten starten, VS Code schließen, nach 2 min wieder öffnen: Chats sind offen, der Lauf geht weiter, keine doppelten Spawns, bereitgehaltene Dateien vollständig.
-- Dasselbe mit **Reload Window**, während der Hauptagent arbeitet.
+- VS Code während eines Laufs mit Minis schließen und nach 2 min öffnen: Die Chats stehen wie verlassen da, und man sieht sofort, dass der Lauf weitergeht.
+- Dasselbe mit **Reload Window**, während der Hauptagent arbeitet: kein Zwischenzustand, der nach Fehler aussieht.
 
 ## 0.30.0 – Projektstruktur und Agenten
 
 **Ziel:** Feste Orte für die Arbeitsdateien der Agenten und den Fahrplan; aufgeräumte Agenten und Doku.
 
-**Umfang aus dem To-Do**
-- `.agent/` mit `agent.md`, `tasks.md` und allem, was monarch, Agenten und Co-Agenten brauchen.
-- Immer eine `docs/mission.md`: Mission-Log mit geplanten Releases, Abnahmen durch Menschen, freien Notizen, Rückfragen.
-- Agenten aufräumen nach den Docs von Q.
-
-**Vorschläge**
-- `AGENTS.md` im Repo-Root lassen: verbreitete Konvention, die auch andere Werkzeuge lesen; monarch hängt sie weiter jedem Spawn an. `.agent/` nur für Arbeitsdateien.
-- `.agent/` versionieren: `tasks.md` und Entscheidungen überstehen den Chatwechsel (ein Chat pro Release) und sind im Snapshot für Co-Agenten sichtbar. `.monarch/` bleibt lokal und ignoriert (Downloads, Bereithaltung, Jobzustand).
-- `docs/mission.md` ersetzt `docs/mission-log.md` (diese Datei); `docs/spec.md` bleibt der Vertrag bei mehrstufiger Entwicklung.
-- Taskliste mit festem Tabellenvertrag (Spaltenfolge, Statuswörter `offen`, `läuft (<id>)`, `Prüfung`, `fertig`, `geparkt`), damit monarch sie lesen kann – Grundlage für 0.34.0.
-- Gemeinsam umstellen: beide Skills, `.gitignore`-Template, README, Pfad der Taskliste im Code. Eine vorhandene `.monarch/tasks.md` übernimmt monarch einmalig nach `.agent/tasks.md`.
-- Doku angleichen: Die README nennt `skills/<name>/SKILL.md` und nur `codezilla.md` und `minizilla.md`; im Repo liegen `skills/<name>_skill.md` und neun Prompts (je Rolle einer, `finzilla.md` = `integration`, `speczilla.md` = `contract`). Die Rollen-Agenten fehlen in der Setup-Anleitung.
-
-**Offene Fragen**
-- F4: Welche „Docs von Q" sind gemeint (Link oder Datei)? Ohne sie bleibt „Agenten aufräumen" offen.
-  - Docs von Q sind eine Analyse der Agenten von einem anderen Agenten (Q) - ich hab noch nicht genau reingeschaut, aber beim Überfliegen schon Hinweise auf Redundanzen gefunden. Hier sind alle Links  -  ich hoffe, Du hast Zugriff (sie liegen im Awork und sind "mir mir geteilt":  
-https://magenta-breathtaking-masters.awork.com/docs/shared/1b42e738-7d16-4e31-897c-3c4f601d9508  
-https://magenta-breathtaking-masters.awork.com/docs/shared/52775a7c-1718-4fb1-af62-e3e90b6be818
-https://magenta-breathtaking-masters.awork.com/docs/shared/12c6c255-30ff-4f81-b7df-ef983c24c7e7
-https://magenta-breathtaking-masters.awork.com/docs/shared/d51968a8-373d-467e-b01f-7649c3ea4b85
-https://magenta-breathtaking-masters.awork.com/docs/shared/d05f4c34-48ac-4d81-b1b9-57fcfbf124d0
-https://magenta-breathtaking-masters.awork.com/docs/shared/6d499ecd-a3cb-44ac-a0d0-e8c69a84a8df
-https://magenta-breathtaking-masters.awork.com/docs/shared/c465d093-00fd-4578-b190-7da18f7aaba2
-https://magenta-breathtaking-masters.awork.com/docs/shared/c4ea9689-be14-4f91-8e16-0a1291aacb00
-https://magenta-breathtaking-masters.awork.com/docs/shared/21c8c38b-a3bb-434e-8f70-059c1e599743
-
-- F5: `.agent/` versionieren? Vorschlag: ja. - gern, aber ich möchte nicht zu viele alte Dateien herumliegen haben. Wenn wir Versionieren, dann bitte gleich mit Aufräumregel.
-- F6: `AGENTS.md` im Root lassen statt `.agent/agent.md`? Vorschlag: ja. - Ja!
+**Entscheidungen**
+1. `AGENTS.md` bleibt im Repo-Root (F6); monarch hängt sie weiter jedem Spawn an.
+2. `.agent/` für Arbeitsdateien, versioniert (F5): `tasks.md` mit festem Tabellenvertrag (Spalten `ID | Paket | Dateien | Abhängig von | Modus | Review | Status`, Statuswörter `offen`, `läuft (<id>)`, `Prüfung`, `fertig`, `geparkt`), damit monarch sie lesen kann (Grundlage für 0.34.0). `.monarch/` bleibt lokal und ignoriert.
+3. **Aufräumregel** (F5): `.agent/` enthält nur den laufenden Release. Bei dessen Abschluss überträgt der Hauptagent bleibende Entscheidungen in `docs/spec.md`, Konventionen in `AGENTS.md` und Offenes in `docs/mission.md` und leert `.agent/tasks.md`. Ältere Stände gibt es nur in der Git-Historie.
+4. `docs/mission.md` ersetzt `docs/mission-log.md`: geplante Releases, Abnahme durch Martin, Notizen, Rückfragen; nur Offenes (siehe „Übergreifend"). `docs/spec.md` bleibt der Vertrag.
+5. Gemeinsam umstellen: beide Skills, `.gitignore`-Template, README, Pfad der Taskliste im Code. Eine vorhandene `.monarch/tasks.md` übernimmt monarch einmalig nach `.agent/tasks.md`.
+6. Die Regeln aus „Übergreifend" kommen in den Skill `monarch-main-agent`.
+7. **Paketkette** (aus den Lanes von Wave Factory): Worker, Reviewer und bei Stufe B der Contract-Agent werden in einer Antwort per `AFTER:` ausgegeben; der Hauptagent wacht erst zur Sachprüfung oder bei einer Blockade auf.
+8. **Agenten aufräumen** nach der Analyse von Q (F4; 9 Dokumente, Stand 4. 12. 2026):
+   - Jede Regel steht genau einmal: gemeinsame Co-Agent-Regeln nur im Skill `monarch-co-agent`, Rollenregeln nur in `zillas/<rolle>.md`, Hauptagent-Regeln nur im Skill `monarch-main-agent`. `codezilla.md` behält Rolle, Freigaben und Codingstil; die Freigaben als eine Übersicht „Auftrag → erlaubter Schritt → nötige Freigabe"; ein kurzer Satz, wenn eine Datei nur bereitgehalten ist oder ein Pflichtnachweis fehlt.
+   - Einheitlich „nicht bewertet": Fehlen Eingaben oder Pflichtprüfungen, antworten Review, Contract und Integration mit `STATUS: blocked` und `VERDICT: not_assessed` bzw. `RESULT: not_assessed` statt `fail`. Ein Timeout ist kein `pass`; ein Teiltest ist kein Gesamturteil (Integration nennt geprüften Umfang und Urteil getrennt).
+   - Nach einer eigenen Korrektur laufen die betroffenen Prüfungen erneut; `pass` gilt nur für die korrigierte Fassung (Review, Integration).
+   - `STATUS: blocked` nennt einen festen Grund: `BLOCKED: role | input | access | budget | decision`.
+   - Ohne `MODE:` gilt `plan-first`.
+   - Testumgebung: Das Setup aus `AGENTS.md` hat Vorrang vor der pytest-Installationszeile. Reine Textänderungen brauchen keinen Testlauf; geänderte Setup- oder Testbefehle werden einmal geprüft.
+   - Belege: die maßgebliche Definition lesen, ein Suchtreffer reicht nicht; Unklares benennen statt raten (Doc, Scout).
+   - Scout: Reicht das Zeilenlimit nicht, zuerst die entscheidenden Fundstellen, Offenes markieren und einen engeren Auftrag vorschlagen, statt still zu kürzen.
+   - Test: beim Aufteilen von Tests alte und neue Test-IDs einander zuordnen.
+   - Integration: Migrationen nur gegen eine temporäre lokale Datenbank mit künstlichen Daten, sonst stoppen.
+   - Ausstattung der Rollen-Agenten in awork: awork-Zugriff und Websuche aus; ScoutZilla behält die Websuche.
+9. Doku angleichen: Die README nennt heute `skills/<name>/SKILL.md` und nur `codezilla.md` und `minizilla.md`; im Repo liegen `skills/<name>_skill.md` und neun Prompts (je Rolle einer, `finzilla.md` = `integration`, `speczilla.md` = `contract`). Das README-Setup führt durch alle Rollen-Agenten.
 
 **Abnahme durch Martin**
-- Neues Repo mit monarch: `AGENTS.md`, `.agent/tasks.md` und `docs/mission.md` entstehen am richtigen Ort.
-- Ein Repo mit alter `.monarch/tasks.md` wird übernommen; README-Setup führt durch alle Rollen-Agenten.
+- Neues Repo mit monarch: `AGENTS.md`, `.agent/tasks.md` und `docs/mission.md` liegen dort, wo man sie sucht.
+- README-Setup: Ein Kollege kommt ohne Rückfrage durch alle Rollen-Agenten.
 
 ## 0.31.0 – Repos und Arbeitsbereich
 
 **Ziel:** Martin muss sich nie um Arbeitsbereiche kümmern.
 
-**Umfang aus dem To-Do**
-- Wird ein weiteres Repo gewählt, legt monarch immer einen Arbeitsbereich an, speichert ihn im monarch-Ordner und hält ihn automatisch aktuell.
-- `monarch.reposRoot` entfällt. Die Repo-Liste bekommt **Öffnen …** (Ordnerdialog), ✕ neben jedem Repo (schließt es und entfernt es aus dem Arbeitsbereich) und den Bereich **Letzte** mit den letzten 10 Repos (Klick öffnet und fügt hinzu).
+**Ausgangslage:** Heute wird ein Einzelordner-Fenster zu einem unbenannten Arbeitsbereich; monarch fragt vorher und erlaubt es nur ohne laufende Arbeit, weil VS Code dabei die Erweiterung neu startet. Das gilt auch, wenn sich der erste Ordner eines Arbeitsbereichs ändert. Ohne 0.29.0 bricht dabei jeder Lauf ab.
 
-**Ausgangslage**
-- Heute wird ein Einzelordner-Fenster zu einem unbenannten Arbeitsbereich; monarch fragt vorher und erlaubt es nur ohne laufende Arbeit, weil VS Code dabei die Erweiterung neu startet. Das gilt auch, wenn sich der erste Ordner eines Arbeitsbereichs ändert. Ohne 0.29.0 bricht dabei jeder Lauf ab.
-
-**Vorschläge**
-- Beim ersten weiteren Repo eine Arbeitsbereichsdatei anlegen und öffnen, benannt nach dem ersten Repo, z. B. `Monarch.code-workspace`; danach pflegt VS Code die Ordnerliste selbst in der Datei. 
-  - ok, aber wir nennen den Arbeitsbereich immer "monarch.code-workspace"
-- Neue Repos immer hinten anfügen. ✕ auf dem ersten Repo nur ohne laufende Arbeit, sonst ein kurzer Hinweis.
-- ✕ ist gesperrt, solange ein Chat dieses Repos arbeitet oder Dateien bereithält.
-- **Letzte** global speichern; nicht mehr vorhandene Ordner ausblenden.
+**Entscheidungen**
+1. Wird ein weiteres Repo gewählt, legt monarch ohne Dialog den Arbeitsbereich `monarch.code-workspace` unter `~/.monarch/workspaces/` an (F7), öffnet ihn und hält ihn aktuell; danach pflegt VS Code die Ordnerliste selbst in der Datei.
+2. `monarch.reposRoot` entfällt. Die Repo-Liste bekommt **Öffnen …** (Ordnerdialog), ✕ neben jedem Repo und den Bereich **Letzte** mit den letzten 10 Repos (Klick öffnet und fügt hinzu).
+3. ✕ schließt das Repo, entfernt es aus dem Arbeitsbereich und schließt seine offenen Chats; sie bleiben in der History (F9). ✕ ist gesperrt, solange ein Chat dieses Repos arbeitet oder Dateien bereithält; auf dem ersten Repo geht es nur ohne laufende Arbeit, sonst kommt ein kurzer Hinweis.
+4. Neue Repos immer hinten anfügen.
+5. **Letzte** global speichern; nicht mehr vorhandene Ordner ausblenden.
 
 **Offene Fragen**
-- F7: Was ist der „monarch-Ordner": ein fester Ordner im Benutzerverzeichnis (z. B. `~/.monarch/`) oder der interne Speicher der Erweiterung? Vorschlag: `~/.monarch/workspaces/`, damit Martin die Dateien findet. - ok
-- F8: Ein Arbeitsbereich je Ausgangsrepo oder einer für alles? VS Code öffnet dieselbe Arbeitsbereichsdatei nur in einem Fenster. Vorschlag: je Ausgangsrepo. - verstehe ich nicht ganz. Die Idee ist: ich mache VS Code auf, gehe zu Monarch, lade über monarch ein repo, lade noch ein Repo und monarch erstellt nun einen Arbeitsbereich. Wenn das noch unklar ist, erkläre mir die Frage.
-- F9: Schließt ✕ auch die offenen Chats dieses Repos? Vorschlag: ja, sie bleiben in der History. - ok, ja.
+- F8 (neu gefasst): Dein Ablauf – VS Code mit Monarch öffnen, Repos über monarch dazuholen – braucht genau einen Arbeitsbereich; das ist geklärt. Offen ist nur der Fall, dass Du ein **zweites VS-Code-Fenster** mit einem anderen Repo öffnest (z. B. nur Marathon) und dort ebenfalls ein Repo dazuholst. VS Code kann eine Arbeitsbereichsdatei nur in einem Fenster gleichzeitig öffnen.
+  - a) **Einer für alles:** `~/.monarch/workspaces/monarch.code-workspace`. monarch fügt die Repos dem einen Arbeitsbereich hinzu und holt dessen Fenster nach vorn; zwei monarch-Arbeitsbereiche gleichzeitig gibt es nicht.
+  - b) **Einer je Start-Repo:** `~/.monarch/workspaces/<Start-Repo>/monarch.code-workspace`. Zwei Fenster mit getrennten Repo-Listen sind möglich; beide heißen in der Titelleiste „monarch".
+  - Vorschlag: a.
 
 **Abnahme durch Martin**
-- Im Einzelordner-Fenster ein zweites Repo wählen: kein Dialog, Arbeitsbereich gespeichert, ein laufender Chat arbeitet weiter.
-- ✕ entfernt das Repo, **Letzte** zeigt bis zu 10 Repos, **Öffnen …** fügt einen Ordner hinzu; nach Neustart öffnet sich derselbe Arbeitsbereich.
+- Im Einzelordner-Fenster ein zweites Repo wählen: kein Dialog, kein spürbarer Abbruch; ein laufender Chat arbeitet sichtbar weiter.
+- Repo-Liste: **Öffnen …**, ✕ und **Letzte** sind ohne Erklärung verständlich; nach einem Neustart steht derselbe Arbeitsbereich da.
 
 ## 0.32.0 – Einstellungen aufräumen
 
 **Ziel:** Alles in der normalen Einstellungsoberfläche, ohne JSON, und nur Einstellungen, die man wirklich ändert.
 
-**Umfang aus dem To-Do**
-- Agenten mit ihrer Adresse direkt in den Einstellungen, kein Bearbeiten der JSON.
-- Technische Einstellungen prüfen: Haben sie Sinn, je geändert zu werden?
+**Entscheidungen**
+1. Eine Crew (F10): Agenten als einzelne Textfelder `monarch.agent` (Hauptagent), `monarch.coAgent` (Standard-Co-Agent) und je Rolle `monarch.roles.code`, `.debug`, `.test`, `.review`, `.contract`, `.integration`, `.doc`, `.scout`. Jedes Feld nimmt die Adresse des Agenten aus der awork-Web-App oder seine ID; monarch liest die ID heraus und zeigt den Namen aus awork. Ein vorhandenes `monarch.agents` übernimmt monarch einmalig.
+2. Spawn mit nicht eingerichteter Rolle: `code` und `review` laufen beim Standard-Co-Agenten; alle anderen Rollen lehnt monarch sofort mit Hinweis ab. Heute schickt monarch sie an MiniZilla, die sie mit `STATUS: blocked` zurückgibt.
+3. Entfallene Einstellungen werden ganz gestrichen (F11). Von heute 21 Einstellungen bleiben 7 plus die Agentenfelder:
 
-**Vorschläge**
-- Agenten als einzelne Textfelder: `monarch.agent` (Hauptagent), `monarch.coAgent` (Standard-Co-Agent) und je Rolle `monarch.roles.code`, `.debug`, `.test`, `.review`, `.contract`, `.integration`, `.doc`, `.scout`. Jedes Feld nimmt die Adresse des Agenten aus der awork-Web-App oder seine ID; monarch liest die ID heraus und zeigt den Namen aus awork. Ein vorhandenes `monarch.agents` übernimmt monarch einmalig.
-- Von heute 21 Einstellungen bleiben 7 plus die Agentenfelder:
-
-| Einstellung | Vorschlag | Grund |
+| Einstellung | Entscheidung | Grund |
 |---|---|---|
 | `clientId`, `redirectPort` | bleiben | nur bei abweichender awork-Einrichtung oder Portkonflikt |
 | `autoCommit`, `relayTimeout` | bleiben | echte Arbeitsweise |
 | `notesPosition`, `actionBarPosition`, `newChatPosition` | bleiben | Layout nach Geschmack |
-| `agents` | ersetzt | durch die Agentenfelder |
+| `agents` | ersetzt | durch die Agentenfelder; `labels` schon mit 0.28.0 weg |
 | `agentFilter` | entfällt | Model-Menü zeigt eigene Agenten zuerst, die übrigen darunter |
 | `apiBaseUrl`, `pollInterval`, `syncInterval` | entfallen | feste Werte |
 | `maxFolderMB`, `maxSnapshotMB`, `relayDiffMaxKB` | entfallen | feste Werte 20 / 20 / 16 |
@@ -163,102 +155,77 @@ https://magenta-breathtaking-masters.awork.com/docs/shared/21c8c38b-a3bb-434e-8f
 | `inputEmptyLines` | entfällt | fest 1 |
 | `reposRoot` | entfällt | mit 0.31.0 |
 
-**Offene Fragen**
-- F10: Braucht es mehrere Hauptagenten mit eigener Co-Agenten-Crew (heute über die Liste `monarch.agents` möglich) oder reicht eine Crew? Vorschlag: eine Crew. - ja, eine Crew. Die zu managen ist schon Arbeit genug!
-- F11: Entfallene Einstellungen ganz streichen oder als undokumentierte Notfallwerte weiter lesen? Vorschlag: streichen. - streichen, die Werte habe ich nie angefasst und hatte nie den Eindruck, dass ich sie sinnvoll anpassen könnte.
+**Abnahme durch Martin**
+- Einstellungen öffnen: keine JSON-Felder, alles ohne Suche auffindbar, Beschriftungen klar; ein per Adresse eingetragener Agent zeigt seinen Namen; die bisherige Konfiguration ist übernommen.
+
+## 0.33.0 – Dateien löschen und umbenennen, Relay-Warnungen
+
+**Ziel:** Agenten können Dateien löschen und umbenennen, mit Auto-Commit als `git rm` bzw. `git mv`. Das Relay warnt, wenn Tests schwächer werden oder ein Co-Agent eine fremde Lieferung überschreibt.
+
+**Entscheidungen**
+1. Hauptagent: `### ORCA: delete` (je Zeile ein Repo-Pfad) und `### ORCA: move` (je Zeile `<alt> -> <neu>`); monarch führt sie nach der Antwort aus wie eigene Dateien.
+2. Co-Agenten (F12): dieselben Angaben als `DELETE:`- und `MOVE:`-Zeilen in ihrer Antwort. monarch hält sie bereit wie Dateien, zeigt sie im Relay (`--- <pfad> (staged by <id>, deleted)`) und führt sie erst bei `commit` aus. Der Snapshot berücksichtigt bereitgehaltene Löschungen und Umbenennungen.
+3. Als rückgängig machbare Bearbeitung in VS Code; mit `autoCommit` als `git rm` / `git mv`; nicht versionierte Dateien werden nur gelöscht.
+4. Bestätigung nur bei nicht versionierten Dateien (F13), als Karte im Chat – dieselbe Karte wie die Freigabekarten aus 0.28.0, Knöpfe „Löschen" / „Behalten".
+5. Grenzen: nur bestehende Dateien im Repo, nichts in `.git`, keine Ordner rekursiv (leere Ordner räumt monarch weg); bei `move` darf das Ziel nicht existieren.
+6. **Warnung bei schwächeren Tests:** Löscht eine Lieferung eine Testdatei (unter `test/` oder `tests/`, `*_test.*`, `test_*.py`) oder sinkt darin die Zahl der Prüfzeilen (`assert`, `expect(`, `def test_`, `test(`, `it(`), meldet das Relay `warning: tests reduced: <pfad> -<n>`. Dient der Sachprüfung in Stufe A, in der das Relay keine Diffs zeigt.
+7. **Warnung bei Überschreiben** (aus Wave Factory: Plan vor dem Start prüfen): Liefert ein Co-Agent einen Pfad, den ein anderer Co-Agent bereithält, ohne dass dieser Pfad an ihn angehängt war, meldet das Relay `warning: <pfad> overwrites staged file of <id>`.
 
 **Abnahme durch Martin**
-- Einstellungen öffnen: keine JSON-Felder; ein Agent per Adresse eingetragen zeigt seinen Namen; die bisherige Konfiguration ist übernommen.
+- Agent löscht eine Datei und benennt eine um: Schrittzeile und Relay zeigen es verständlich; **Rückgängig** fühlt sich an wie bei einer normalen Bearbeitung.
+- Löschkarte für eine nicht versionierte Datei: sofort klar, was gelöscht wird.
 
-## 0.33.0 – Dateien löschen und umbenennen
-
-**Ziel:** Agenten können Dateien löschen und umbenennen, mit Auto-Commit als `git rm` bzw. `git mv`.
-
-**Vorschläge**
-- Hauptagent: neue Befehle `### ORCA: delete` (je Zeile ein Repo-Pfad) und `### ORCA: move` (je Zeile `<alt> -> <neu>`); monarch führt sie nach der Antwort aus wie eigene Dateien.
-- Co-Agenten: dieselben Angaben als `DELETE:`- und `MOVE:`-Zeilen in ihrer Antwort. monarch hält sie bereit wie Dateien, zeigt sie im Relay (`--- <pfad> (staged by <id>, deleted)`) und führt sie erst bei `commit` aus. Der Snapshot berücksichtigt bereitgehaltene Löschungen und Umbenennungen.
-- Als rückgängig machbare Bearbeitung in VS Code; mit `autoCommit` als `git rm` / `git mv`, nicht versionierte Dateien werden nur gelöscht.
-- Grenzen: nur bestehende Dateien im Repo, nichts in `.git`, keine Ordner rekursiv (leere Ordner räumt monarch weg); bei `move` darf das Ziel nicht existieren.
-
-**Offene Fragen**
-- F12: Dürfen Co-Agenten Löschungen und Umbenennungen liefern oder nur der Hauptagent? Vorschlag: beide, bei Co-Agenten nur bereitgehalten bis `commit`. - ja, genau so.
-- F13: Bestätigung in monarch vor dem Löschen? Vorschlag: nur bei nicht versionierten Dateien, alles andere ist per Git und Rückgängig wiederherstellbar. - ja, genau so. Die Bestätigung kommt dann direkt im Chat, entweder als Card vom Agenten oder als UI Element überhalb des Chatfensters.
-
-**Abnahme durch Martin**
-- Agent löscht eine Datei und benennt eine um: Repo und Git-Status stimmen, **Rückgängig** stellt beides wieder her.
-- Eine Co-Agent-Löschung erscheint im Relay und erst nach `commit` im Repo.
-
-## 0.34.0 – Fortschrittsanzeige für große Läufe
+## 0.34.0 – Fortschrittsleiste für große Läufe
 
 **Ziel:** In großen Läufen (bisher bis 22 Pakete, ohne Obergrenze) sieht Martin auf einen Blick, wo der Lauf steht.
 
-**Umfang aus dem To-Do**
-- Ein schmaler Balken über der Linie, mit der die Eingabehöhe verändert wird; nur bei einem großen Lauf mit Taskliste und Co-Agenten.
-- Aktueller, vorheriger und nächster Schritt; bei mehr Platz mehr Schritte, Zukunft zuerst.
-- Laufzeit, grobes ETA, wer gerade woran arbeitet.
-
-**Vorschläge**
-- Ein Schritt ist ein Paket der Taskliste (`T<n>`); sein Status (`offen`, `läuft`, `Prüfung`, `fertig`, `geparkt`) als Symbol.
-- Datenquellen: die Taskliste (Vertrag aus 0.30.0); die Zeile `TASK: T<n>` im Spawn-Briefing ordnet Co-Agenten den Paketen zu; Zeiten misst monarch selbst an Spawn und Antwort, nicht der Agent.
-- Erscheint ab 3 Paketen und dem ersten Spawn, verschwindet nach `stopzilla`.
-- Beispielzeile: `✓ T4 · ▶ T5 Relay-Diff – minizilla_3 4:12 · ▶ T6 … · T7 · T8 | 5/12 · 23 min · ETA ~35 min`; ein Klick klappt alle Pakete auf. - liefere mir die Leiste als Dummy vorhab, ich muss das UI abnehmen.
-- ETA: Median der fertigen Paketdauern × offene Pakete ÷ parallele Worker (höchstens 3); erst ab 2 fertigen Paketen, auf 5 min gerundet.  
-    -> das ist ok, aber warum haben wir höchstens nur 3 Worker?
-- Kontextfüllstand: awork liefert je Thread `contextWindowUsageRatio`; ein Warnzeichen beim Hauptagenten ab 80 %, bevor sein Kontext verdichtet wird.
-- Die Anzeige ist optionale Arbeit: Sie läuft entkoppelt und hält Relay, Stopp und Abschluss nie auf.
-- Entwicklung mit dem Demo-Modus (siehe Wave Factory), damit Oberflächentests ohne Credits laufen.
-
-**Offene Fragen**
-- F14: Ist ein „Step" ein Paket (`T<n>`) oder eine Phase (Spawn → Review → Sachprüfung → Commit)? Vorschlag: Paket, die Phase steckt im Status.  - ja, ein Step ist ein Paket, das Paket hat verschiedenen Status, die wir darstellen, gerne einfach als Icons
-- F15: Kontextfüllstand mit aufnehmen? Vorschlag: ja. - unbedingt, den Füllstand nehmen wir aber als generelles Element in der Leiste über den Chatinput auf (dort, wo Credits stehen). Der Copilot stellt es als Ring dar, der sich füllt. Wir sind in dieser Leiste eher textlich unterwegs, dann wäre eine % Angabe konsequent. Diese steht dann mit im Satz Credits und Anzahl der Co-Agenten.
+**Entscheidungen**
+1. Ein schmaler Balken über der Linie, mit der die Eingabehöhe verändert wird; er erscheint ab 3 Paketen in der Taskliste und dem ersten Spawn und verschwindet nach `stopzilla`.
+2. Ein Schritt ist ein Paket `T<n>` (F14); sein Status (`offen`, `läuft`, `Prüfung`, `fertig`, `geparkt`) erscheint als Icon.
+3. Inhalt: aktueller, vorheriger und nächster Schritt, bei mehr Platz mehr Schritte, Zukunft zuerst; Laufzeit, grobes ETA, wer gerade woran arbeitet. Beispiel: `✓ T4 · ▶ T5 Relay-Diff – minizilla_3 4:12 · ▶ T6 … · T7 · T8 | 5/12 · 23 min · ETA ~35 min`; ein Klick klappt alle Pakete auf.
+4. Datenquellen: die Taskliste (Vertrag aus 0.30.0) für alle Pakete sowie `fertig` und `geparkt`; die Zeile `TASK: T<n>` im Spawn-Briefing ordnet Co-Agenten den Paketen zu; `läuft` und `Prüfung` leitet monarch aus `ROLE:` ab (Worker: `läuft`, Review und Contract: `Prüfung`) – die feste Abfolge je Paket wie bei einer Lane in Wave Factory. Zeiten misst monarch selbst an Spawn und Antwort.
+5. ETA: Median der fertigen Paketdauern × offene Pakete ÷ durchschnittliche Zahl gleichzeitig arbeitender Worker (gemessen, mindestens 1); erst ab 2 fertigen Paketen, auf 5 min gerundet.
+6. Die Anzeige ist optionale Arbeit: Sie läuft entkoppelt und hält Relay, Stopp und Abschluss nie auf.
+7. **Zuerst ein Dummy** zur UI-Abnahme: die Leiste im Chatfenster mit festen Beispieldaten, aufrufbar über `monarch: Preview progress bar`. Erst nach Martins Abnahme folgt die Anbindung an echte Daten; der Befehl entfällt dann.
+8. Der Kontextfüllstand kommt mit 0.28.0 in die Statusleiste (F15).
 
 **Abnahme durch Martin**
-- Lauf mit mindestens 5 Paketen: Balken erscheint, zeigt laufende Pakete mit Co-Agent und Laufzeit, aktualisiert sich, ETA plausibel, verschwindet am Ende.
-- Kleiner Lauf: kein Balken.
+- Dummy: Leiste lesbar, Icons ohne Erklärung verständlich, passt in die Breite, Aufklappen fühlt sich natürlich an.
+- Echter Lauf mit mindestens 5 Paketen: Die Leiste aktualisiert sich ohne Springen, das ETA wirkt plausibel; ein kleiner Lauf zeigt keinen Balken.
 
-## Zur Diskussion
+## 0.35.0 – Private Repos
 
-### Lokale Tests statt Sandbox – spart das Credits?
+**Ziel:** Eigene, lokal geklonte Repos müssen nicht mehr öffentlich auf GitHub liegen (F17). Fremde, nicht geklonte Repos sind kein Thema.
 
-Idee aus dem To-Do: wie bei Copilot erzeugt der Agent Befehle und Skripte, sie laufen in VS Code, der Agent sieht die Ergebnisse.
+**Ausgangslage**
+- Der Agent in awork sieht VS Code nicht, nur was monarch ihm schickt.
+- Der Hauptagent liest das Repo über den Link; der GitHub-Konnektor in awork kann private Repos nicht lesen (getestet).
+- Co-Agenten bekommen den Inhalt schon heute über `repo-snapshot.zip`; nur den Basisstand für Diffs holen sie per `git clone` (`AGENTS.md`).
+- Andere Repos (`read:`, `repo-snapshot:<repo>`) kommen schon heute von der lokalen Platte.
 
-- Einschätzung (Annahme, nicht gemessen): Credits entstehen vor allem pro Modellschritt, weil jeder Werkzeugschritt den Kontext erneut verarbeitet. Lokale Läufe sparen die Setup- und Testschritte in der Sandbox (Node-Download, jsdom), kosten aber je Ergebnis eine weitere Runde. Geht diese an den Hauptagenten (hohes Modell, großer Kontext), kann sie teurer sein als die Co-Agent-Schritte.
-- Vorschlag: erst messen. Dasselbe Review einmal mit Sandbox-Tests und einmal mit lokalem Lauf, Credits aus dem Relay vergleichen.
-- Lohnt es sich: `### ORCA: run` mit Befehlszeilen; monarch zeigt jeden Befehl als Karte (Ausführen / Ablehnen), führt ihn mit Zeitlimit im Repo aus und schickt Exit-Code und die letzten 200 Zeilen an den anfragenden Agenten oder per `send` an einen Co-Agenten.
-- Sicherheit: Die Befehle laufen mit Martins Rechten auf seinem Rechner, also nie ohne Bestätigung, ohne Netzwerkzugriffe und nie gegen Produktivsysteme.
-- F16: Messung zuerst? Und später Bestätigung je Befehl oder eine Liste erlaubter Befehle (z. B. `node test/*_test.js`)?
+**Entscheidungen**
+1. monarch schickt dem Hauptagenten `repo-snapshot.zip` mit der ersten Nachricht eines Chats und erneut, sobald sich der lokale Stand (HEAD oder lokale Änderungen) seit dem letzten Snapshot geändert hat; bereitgehaltene Dateien kommen wie bisher über das Relay. `[monarch context]` nennt `snapshot: <branch>@<sha7>`; der Link bleibt nur ein Hinweis.
+2. Basisstand ohne `git clone`: Der Snapshot enthält unter `.monarch/base/<pfad>` die lokale Fassung jeder überlagerten Datei; `SNAPSHOT.md` nennt das. Die `git clone`-Zeile in `AGENTS.md` entfällt.
+3. Skills: Der Hauptagent liest das Repo aus dem Snapshot; die Regel „not online → erst hochladen" entfällt.
+4. Grenze: Ein Snapshot über 20 MB wird wie heute mit den 5 größten Ordnern abgelehnt.
 
-    . entscheidung: nein, wir verwerfen das komplett und bleiben beim verhalten von heute.
+**Abnahme durch Martin**
+- Privates Repo ohne Push: Der Chat startet ohne Hinweis aufs Hochladen; die Kontextzeile zeigt verständlich, welcher Stand übertragen wurde.
 
+## 0.36.0 – Screenshots einfügen
 
-### Private Repos
+**Ziel:** Ein Screenshot aus der Zwischenablage landet mit Strg+V im Chat, ohne Umweg über eine Datei.
 
-- Ausgangslage: Der Hauptagent liest das Repo über den Link, Co-Agenten holen den Basisstand per `git clone` (`AGENTS.md`). Beides geht bei privaten Repos nicht ohne Zugang. Ob der in awork verbundene GitHub-Konnektor private Repos lesen kann, ist ungeprüft; ein Test mit einem privaten Repo klärt das. - doch, das ist getestet und es geht nicht - daher kommt der Wunsch.
-- Vorschlag ohne GitHub App: monarch ist die Brücke, das lokale git hat den Zugang schon.
-  - Der Snapshot bringt den Basisstand mit, z. B. als `BASE.patch` mit den lokalen Änderungen gegen `HEAD`; Co-Agenten brauchen kein `git clone` mehr.
-  - Für nicht geklonte Repos `ATTACH: gh:<owner>/<repo>:<pfad>` über die in VS Code eingebaute GitHub-Anmeldung. Das Token bleibt in VS Code, kein Agent sieht es.
-- GitHub App: nicht empfohlen. Sie braucht einen eigenen Server für ihren privaten Schlüssel und müsste Tokens an die awork-Agenten weiterreichen.
-- Alternative ohne Änderung an monarch: ein rein lesender, auf einzelne Repos beschränkter GitHub-Token als Zugangsdaten eines awork-Skills. Risiko: Das Token liegt in der Sandbox der Agenten.
-- F17: Geht es nur um lokal geklonte Repos (dann reicht der Basisstand im Snapshot) oder auch um fremde, nicht geklonte private Repos?
-  - es geht nur um eigene, lokal geclonte Repos. Diese habe ich jetzt immer öffentlich auf Github hochgeladen, damit der Agent den Repo-Stand sehen kann, würde ich gerne aber nicht mehr machen. Der Agent kann im Grunde sehen, was ich im VSCode offen habe, der stand dort ist ja identisch mit dem Online Stand. Monarch müsste dann das Repo aber zugänglich machen, der Agent bleibt ja weiterhin extern in der Cloud. Wie kann man das realisieren?
+**Entscheidungen**
+1. Strg+V mit einem Bild in der Zwischenablage: monarch speichert es als `.monarch/screenshots/<jjjjmmtt-hhmmss>.png` und setzt es wie **Current File** als Datei mit Pfad ins Eingabefeld, ohne Bildvorschau. Text in der Zwischenablage wird wie bisher eingefügt.
+2. Beim Senden hängt monarch das Bild an die Nachricht (`attachments` in `POST /agents/threads/{threadId}/messages`); der Hauptagent sieht es als Bild und kann es per `ATTACH: .monarch/screenshots/<datei>` an Co-Agenten weitergeben.
+3. Aufräumen: monarch löscht beim Start Screenshots, die älter als 14 Tage sind.
 
-### Ideen aus Wave Factory
+**Technik:** Im ersten Paket klären, ob VS Code das Bild beim Einfügen an das Chatfenster durchreicht (bei Strg+C ist das unzuverlässig). Sonst liest monarch das Bild über das Betriebssystem aus.
 
-Quelle: [georgwinter89-cloud/wave-factory](https://github.com/georgwinter89-cloud/wave-factory#look-first-without-a-wave). Für monarch passend:
+**Abnahme durch Martin**
+- Screenshot mit dem OS-Werkzeug, Strg+V im Chat: Die Datei erscheint sofort wie bei **Current File**, ist klar erkennbar und lässt sich wieder entfernen; mehrere hintereinander bleiben übersichtlich.
 
-1. **Demo-Modus** („Look first, without a wave"): `monarch: Demo` spielt einen erfundenen Lauf mit Spawns, Relay, Rückfragen und Fortschritt gegen ein nachgebautes awork ab – zum Ausprobieren für Kollegen und zum Entwickeln der Oberfläche ohne Credits. - nein, brauch ich nicht.
-2. **Tests nicht unbemerkt aufweichen:** Das Relay warnt, wenn bereitgehaltene Dateien Tests löschen oder Prüfungen entfernen, z. B. `warning: tests changed: vscode/test/x_test.js -12`. - brauch ICH nicht, aber wenn das für den Agenten oder Co-Agenten wichtig ist, dann gern.
-3. **Antwort auf jeden Befund:** Der Reviewer-Bericht bekommt `FINDINGS:` mit „behoben", „abgelehnt mit Grund" oder „später" – nichts fällt still weg (Änderung im Skill). - prüf bitte nochmal, ob das sinnvoll ist. Ich brauch in der Regel keine Historie, warum irgendwas abgelehnt wurde oder was behoben wurde. Alles, was noch nicht umgesetzt ist, steht weiter inn der mission.md, alles andere ist kein problem mehr und ploppt wieder auf, wenn es zu einem wird. 
-4. **Liste zum Ausprobieren:** je Release, was Martin eintippt oder klickt und was er sehen soll – hier schon als **Abnahme** je Release. - ja, das ist sinnvoll. bei vielen Releases weiß ich selbst nicht mehr, was alles verändert wurde und komplexe apps sind nicht schnell geprüft. Wichtig für diese liste ist mir aber: ich möchte nicht prüfen, ob button x macht, was button x laut code machen soll. Dafür haben wir tests. Ich möchte prüfen, ob button x sich richtig anfühlt, responsiv ist, im Buttontext klar, oder ob der das Layout sprengt. Ich möchte prüfen, ob klickwege klar sind und anwendungskonzepte sortiert. Das ist ein extra punkt, aber wir sollten gleich mit aufnehmen: wenn wir größere Anwendungen bauen (falls der Agent unsicher ist, was eine größere Anwendung ist, soll er fragen, ob dies jetzt eine ist), besonders mit UI, dann muss das UI und UX von anfang an auf regeln basieren. Diese müssen zuerst definiert werden. Ich versuche auch daran zu denken, aber lass es uns verbindlich als Regel festhalten: spätestens wenn wir UI bauen, müssen UI regeln definiert werden, zumindest muss der Agent einmal nachfragen, ob wir Regeln definieren wollen.
-5. **`monarch: Doctor`:** prüft Anmeldung, Agenten-IDs, Client-App, Port und git im PATH und nennt Fehler mit Abhilfe; hilft Kollegen beim Einrichten. - nein, dann habe ich lieber eine gute Doku
-6. **Commit nennt seine Agenten:** Auto-Commit mit einer Zeile wie `Co-agents: minizilla_3, reviewzilla_4`. - ich sehe nicht, was das bringt - bitte erklären.
-7. **Suche nach Zugangsdaten vor `commit` und `push`:** bereitgehaltene Dateien auf Token-Muster prüfen und warnen. - nein, wie geschrieben, lieber eine gute Doku
+## Notizen
 
-Nicht passend: eigene Arbeitsordner je Paket, Rust-spezifische Prüfungen, Speicherlimits für Builds – die Co-Agenten laufen in awork, nicht auf Martins Rechner.
-
-- F18: Welche davon übernehmen? Vorschlag: 1 mit 0.34.0, 2 und 5 als kleine Pakete in einem der nächsten Releases.  
-So gut wie keine. Schade!  
-Was ist mit der "Lane", mir schien, dass die nötigen Schritte pro Welle und Paket vordefinierte schritte haben. Können wir da noch was lernen und übernehmen? 
-  
-  
-Screenshots UI: das ist noch eine ergänzung: ich habe viele Runde gedreht und das UI meiner App im detail angepasst. Das war aufwendig zu beschreiben und abzustimmen. Manchmal gab es nach 4 Runden noch fehler. Ich denke, manchmal wäre ein Screenshot klarer, aber ich kann über monarch heute keine Bilder dem Chat hinzufügen. Diese Option sollten wir prüfen. Wenn Bilder hinzugefügt werden können, sollten diese aus der Zwischenablage kommen können. Der Usecase ist, ich mache ein Screenshot mit dem OS Tool und drücke STRG+V im Chat und der Screenshot wir eingefügt. Es reicht, wenn er als Dateipfad im Chatfenster steht (so als hätte ich Current File gedrückt). Als Bildvorschau brauch ich ihn erstmal nicht.
+–
