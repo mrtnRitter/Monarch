@@ -18,21 +18,20 @@
 | T2 | Parser Taskliste und Mission | vscode/src/mission.js, vscode/test/mission_test.js | – | direct | B | Prüfung |
 | T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | Prüfung |
 | T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | Prüfung |
-| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft (minizilla_7) |
+| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft |
 | T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft |
 | T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | läuft |
 | T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | Prüfung |
-| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | läuft (minizilla_17) |
-| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | läuft |
-| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | läuft |
-| T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | offen |
-| T13 | Integration und VSIX | vscode/monarch-0.28.0.vsix | T1–T12 | direct | B | offen |
+| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | läuft |
+| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | Prüfung |
+| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | läuft (doczilla_21) |
+| T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | läuft |
+| T13 | Integration und VSIX | vscode/monarch-0.28.0.vsix | T1–T12 | direct | B | läuft |
 
 ## Entscheidungen
 
 - T0: Alles, was der Nutzer sieht, ist Deutsch, intern Englisch (Martin); neue 0.28.0-Texte inklusive Schrittzeilen deutsch, Bestand und Befehlstitel stellt 0.38.0 um – Umfang 0.28.0 nicht sprengen.
 - T0: `docs/ui-rules.md` wird mit dem Release abgenommen; UI-Pakete warten nur auf das Review von T1, nicht auf Martin – Lauf ohne Zwischenstopp.
-- T0: `vscode/package.json` (Version, zwei Befehle) liefert der Hauptagent selbst – awork verweigert den Download dieser Datei.
 - T0: `docs/mission-log.md` kann monarch noch nicht löschen; Martin entfernt die Datei – `ORCA: delete` kommt erst mit 0.34.0.
 - T0: ORCA-Ergebniszeilen bleiben englisch, weil sie auch an den Agenten gehen; Befehlstitel bleiben bis 0.38.0 wie in Entscheidung 14 und 18.
 - T3: `stopzilla` setzt alle Co-Agenten auf `cancelled`; `answered`/`ended_at` beendeter Läufe bleiben – die Reviewer-Korrektur (Zustand `answered` behalten) widerspricht Spec §4 und würde nicht weitergeleitete Antworten nach `stopzilla` erneut zustellen.
@@ -48,4 +47,7 @@
 - T6/T7: dritte Korrektur am Balken geht mit der Liste an einen neuen Worker – höchstens zwei Korrekturrunden je Paket; Scrollanker, Ticken und Zeilenaufbau hängen zusammen.
 - T9/T10: Der Lauf-Chat ist gegen versehentliches Wechseln und Schließen geschützt (Spec §8) – sonst hält der Lauf einen fremden Chat für den Release.
 - T11: `skills/monarch-co-agent_skill.md` bleibt unverändert – sie nennt weder Taskliste noch Mission-Log.
-- T13: `vscode/package.json` (0.28.0, zwei Befehle) ist vom Hauptagenten geliefert.
+- T13: `vscode/package.json` (0.28.0, zwei Befehle) ändert Martin von Hand – der Download scheitert auch beim Hauptagenten; die VSIX entsteht mit der geänderten Fassung.
+- T5–T9: Restkorrekturen aus der Sachprüfung gehen gebündelt an einen neuen Worker – zwei Korrekturrunden je Paket sind erreicht.
+- T6: Kürzungsreihenfolge bleibt; `detail_for` kürzt zuerst weitere laufende Namen, dann den ersten – die Unklarheit aus der Sachprüfung ist damit geklärt.
+- T5: Nach Pause `error` mitten im Release gilt der Weg wie nach einem Neustart – sonst liefe der alte Agent neben dem neuen weiter.

@@ -75,6 +75,7 @@ Zeiten in ms seit Epoche; `release.id/name` im Release-Lauf `null`.
 - **Ablauf:** je Release ein neuer Chat im selben Chatbereich mit demselben Hauptagenten und Repo. Vorher: Voraussetzungen `umgesetzt`/`abgenommen` (sonst Pause `prerequisite`), keine bereitgehaltenen Dateien (sonst Pause `staged`).
 - Startnachricht: `Großer Lauf: Setze Release <x> laut \`docs/mission.md\` um. Frag nur bei einer Blockade.`
 - Fortsetzen nach Neustart: zuerst Agent und Co-Agenten des unterbrochenen Chats stoppen wie `stopzilla`, dann neuer Chat mit `Großer Lauf: Setze Release <x> laut \`docs/mission.md\` fort. Der vorige Chat wurde unterbrochen; nicht übernommene Lieferungen fehlen. Gleiche \`.agent/tasks.md\` mit dem Repo ab.`
+- **Fortsetzen nach Pause `error`:** Lief der Release schon (`status: running`), gilt der Weg wie nach einem Neustart (alten Chat stoppen, Fortsetzungsnachricht); scheiterte schon sein Start, steht er wieder auf `open` und startet normal.
 - **Weiter oder Pause:** Endet ein Agentenlauf des Lauf-Chats (busy → idle), liest monarch die Übersichtstabelle: `umgesetzt`/`abgenommen` und kein Co-Agent arbeitet oder wartet → Release fertig, nächster startet; sonst Pause `blocked` mit genau einer Benachrichtigung je Pause. Wird der Chat wieder busy (Antwort von Martin), läuft der Lauf weiter. Bei Pause `prerequisite` oder `staged` prüft monarch nach jedem Ende eines Agentenlaufs in diesem Chat die Bedingung neu: erfüllt → der Release startet; sonst bleibt die Pause ohne neue Benachrichtigung.
 - **Stop im Chat:** Pause `manual`, ohne Benachrichtigung; eine neue Nachricht setzt fort.
 - **`monarch: Stop big run`:** läuft ein Release, hält der Lauf nach ihm an (`stop_after_current`); ist er angehalten oder unterbrochen, endet er sofort.
@@ -98,7 +99,7 @@ Texte für den Nutzer (Deutsch). Ergebniszeilen der ORCA-Befehle (z. B. `bigrun:
 | Stop ohne Lauf | `Kein Großer Lauf aktiv.` | – |
 | Start abgelehnt | `Großer Lauf startet nicht: <x> steht auf <status>.` / `Großer Lauf startet nicht: Kein Release steht auf bereit.` / `Großer Lauf startet nicht: docs/mission.md ist nicht lesbar.` / `Ein Großer Lauf läuft bereits.` Unbekannter Status: `unbekannt`. | – |
 
-Schrittzeilen: `Großer Lauf: gestartet (<n> Releases)`, `Großer Lauf: <x> gestartet`, `Großer Lauf: <x> fertig`, `Großer Lauf: angehalten (<grund>)`, `Großer Lauf: fortgesetzt`, `Großer Lauf: beendet`, `Großer Lauf: fertig`. `<grund>`: `blocked` → `wartet auf Antwort`, `manual` → `Stop`, `prerequisite` → `Voraussetzung fehlt`, `staged` → `Dateien bereitgehalten`, `error` → `Fehler`, `restart` → `Neustart`.
+Schrittzeilen: `Großer Lauf: gestartet (<n> Releases)`, `Großer Lauf: <x> gestartet`, `Großer Lauf: <x> fertig`, `Großer Lauf: angehalten (<grund>)`, `Großer Lauf: fortgesetzt`, `Großer Lauf: beendet`, `Großer Lauf: fertig`. Der `<grund>` in der Benachrichtigung zu `error` ist deutsch, z. B. `Zeitlimit überschritten`, `Der Agent arbeitet noch`. In den Schrittzeilen gilt für `<grund>`: `blocked` → `wartet auf Antwort`, `manual` → `Stop`, `prerequisite` → `Voraussetzung fehlt`, `staged` → `Dateien bereitgehalten`, `error` → `Fehler`, `restart` → `Neustart`.
 
 ### `.monarch/bigrun.json` (fest, `version: 1`)
 
