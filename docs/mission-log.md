@@ -30,7 +30,7 @@ Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) �
 - **Der Log hält nur Offenes:** Abgenommene Releases und verworfene Ideen werden entfernt; die Git-Historie reicht.
 
 **Offen**
-- F19: UI-Regeln für monarch festlegen? monarch ist eine größere Anwendung, und die meisten Releases bauen UI (0.28.0, 0.29.0, 0.32.0, 0.34.0, 0.36.0, 0.37.0). Vorschlag: ja. DocZilla leitet `docs/ui-rules.md` aus dem heutigen Stand (`vscode/media/chat.css`, Layout, Beschriftungen) und dem Mockup ab: Sprache und Länge der Texte, Tooltips, Farben und Abstände nur aus VS-Code-Theme-Variablen, Icons, Verhalten im schmalen Fenster. Die Oberfläche ist heute englisch, das Mockup deutsch; die Regeln legen die Sprache fest, die Kürzel C, M, K, R der Statusleiste bleiben. Du nimmst sie ab; danach gilt sie für jedes UI-Paket. Erstes Paket von 0.28.0.
+- F19: UI-Regeln für monarch festlegen? monarch ist eine größere Anwendung, und die meisten Releases bauen UI (0.28.0, 0.29.0, 0.32.0, 0.34.0, 0.36.0, 0.37.0). Vorschlag: ja. DocZilla leitet `docs/ui-rules.md` aus dem heutigen Stand (`vscode/media/chat.css`, Layout, Beschriftungen) und dem Mockup ab: Sprache und Länge der Texte, Tooltips, Farben und Abstände nur aus VS-Code-Theme-Variablen, Icons, Verhalten im schmalen Fenster. Die Oberfläche ist heute englisch, das Mockup deutsch; die Regeln legen die Sprache fest, die Kürzel C, M, K, R der Statusleiste bleiben. Du nimmst sie ab; danach gilt sie für jedes UI-Paket. Erstes Paket von 0.28.0. - ok, wir leiten die regeln aus dem aktuellem stand ab. UI sprache wird deutsch.
 
 ## 0.28.0 – Großer Lauf mit Fortschrittsleiste (bisher 0.34.0, 0.35.0)
 
@@ -170,7 +170,7 @@ Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) �
 - F8 (neu gefasst): Dein Ablauf – VS Code mit Monarch öffnen, Repos über monarch dazuholen – braucht genau einen Arbeitsbereich; das ist geklärt. Offen ist nur der Fall, dass Du ein **zweites VS-Code-Fenster** mit einem anderen Repo öffnest (z. B. nur Marathon) und dort ebenfalls ein Repo dazuholst. VS Code kann eine Arbeitsbereichsdatei nur in einem Fenster gleichzeitig öffnen.
   - a) **Einer für alles:** `~/.monarch/workspaces/monarch.code-workspace`. monarch fügt die Repos dem einen Arbeitsbereich hinzu und holt dessen Fenster nach vorn; zwei monarch-Arbeitsbereiche gleichzeitig gibt es nicht.
   - b) **Einer je Start-Repo:** `~/.monarch/workspaces/<Start-Repo>/monarch.code-workspace`. Zwei Fenster mit getrennten Repo-Listen sind möglich; beide heißen in der Titelleiste „monarch".
-  - Vorschlag: a.
+  - Vorschlag: a. - ok
 
 **Abnahme durch Martin**
 - Im Einzelordner-Fenster ein zweites Repo wählen: kein Dialog, kein spürbarer Abbruch; ein laufender Chat arbeitet sichtbar weiter.
