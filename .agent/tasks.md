@@ -19,7 +19,7 @@
 | T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | Prüfung |
 | T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | läuft |
 | T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft |
-| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js | T1 | direct | B | läuft |
+| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft |
 | T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | offen |
 | T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | offen |
 | T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | offen |
@@ -37,3 +37,5 @@
 - T0: ORCA-Ergebniszeilen bleiben englisch, weil sie auch an den Agenten gehen; Befehlstitel bleiben bis 0.38.0 wie in Entscheidung 14 und 18.
 - T3: `stopzilla` setzt alle Co-Agenten auf `cancelled`; `answered`/`ended_at` beendeter Läufe bleiben – die Reviewer-Korrektur (Zustand `answered` behalten) widerspricht Spec §4 und würde nicht weitergeleitete Antworten nach `stopzilla` erneut zustellen.
 - T5: Ein Agentenlauf-Ende zählt erst, nachdem der Lauf-Chat im laufenden Release einmal busy war – `new_chat` meldet sonst ein Leerlauf-Ende vor der Startnachricht.
+- T6: `vscode/test/webview_notes_test.js` darf die erwartete Skriptliste um `progress.js` ergänzen – der Test prüft die Ladereihenfolge der Skripte.
+- T7: Die Panel-Stile liegen schon in `vscode/media/progress.css` (T6); T7 ändert sie nur bei Bedarf.
