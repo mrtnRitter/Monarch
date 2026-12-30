@@ -51,3 +51,4 @@
 - T5–T9: Restkorrekturen aus der Sachprüfung gehen gebündelt an einen neuen Worker – zwei Korrekturrunden je Paket sind erreicht.
 - T6: Kürzungsreihenfolge bleibt; `detail_for` kürzt zuerst weitere laufende Namen, dann den ersten – die Unklarheit aus der Sachprüfung ist damit geklärt.
 - T5: Nach Pause `error` mitten im Release gilt der Weg wie nach einem Neustart – sonst liefe der alte Agent neben dem neuen weiter.
+- T11/T12: Startbedingung des Großen Laufs überall wie im Code: mindestens ein Release `bereit`, alle übrigen `umgesetzt`, `abgenommen` oder `geparkt` – Mission 0.28.0 Nr. 15; „alle nicht abgenommenen“ hätte den Vorschlag nach jedem umgesetzten Release verhindert.

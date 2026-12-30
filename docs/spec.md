@@ -65,7 +65,7 @@ Zeiten in ms seit Epoche; `release.id/name` im Release-Lauf `null`.
 
 ## 7. ORCA `bigrun` (fest)
 
-- `### ORCA: bigrun` ohne Ziel und Body. Der Hauptagent gibt ihn aus, wenn nach einer Aktualisierung von `docs/mission.md` alle nicht abgenommenen Releases auf `bereit` stehen.
+- `### ORCA: bigrun` ohne Ziel und Body. Der Hauptagent gibt ihn aus, wenn nach einer Aktualisierung von `docs/mission.md` mindestens ein Release auf `bereit` steht und alle übrigen `umgesetzt`, `abgenommen` oder `geparkt` sind.
 - monarch prüft den Umfang (Abschnitt 8) und zeigt bei Erfolg die Vorschlagskarte; Ergebniszeile `bigrun: proposed <n> releases (<erster> – <letzter>)`, sonst abgelehnt mit `bigrun: <release> is <status>` bzw. `bigrun: no release is bereit`.
 
 ## 8. Großer Lauf
