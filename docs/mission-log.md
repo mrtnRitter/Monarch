@@ -28,7 +28,7 @@ Vor dem ersten UI-Paket: F19.
 - **Der Log hält nur Offenes:** Abgenommene Releases und verworfene Ideen werden entfernt; die Git-Historie reicht.
 
 **Offene Fragen**
-- F19: UI-Regeln für monarch festlegen? monarch ist eine größere Anwendung, und fast jeder Release baut UI (0.28.0, 0.31.0, 0.33.0, 0.34.0, 0.36.0). Vorschlag: ja. DocZilla leitet `docs/ui-rules.md` aus dem heutigen Stand ab (`vscode/media/chat.css`, Layout, Beschriftungen): Sprache und Länge der Texte, Tooltips, Farben und Abstände nur aus VS-Code-Theme-Variablen, Icons, Verhalten im schmalen Fenster. Du nimmst sie ab; danach gilt sie für jedes UI-Paket. Erstes Paket von 0.28.0.
+- F19: UI-Regeln für monarch festlegen? monarch ist eine größere Anwendung, und fast jeder Release baut UI (0.28.0, 0.31.0, 0.33.0, 0.34.0, 0.36.0). Vorschlag: ja. DocZilla leitet `docs/ui-rules.md` aus dem heutigen Stand ab (`vscode/media/chat.css`, Layout, Beschriftungen): Sprache und Länge der Texte, Tooltips, Farben und Abstände nur aus VS-Code-Theme-Variablen, Icons, Verhalten im schmalen Fenster. Du nimmst sie ab; danach gilt sie für jedes UI-Paket. Erstes Paket von 0.28.0. - nein, das UI von Monarch ist sehr einfach und es gibt keine Elemente, die in anderen Ansichten wiederverwendet werden - es gibt nur eine "Seite". Das bekommen wir auch ohne Regeln hin. 
 
 ## 0.28.0 – Chat entschlacken, Statusleiste, offizielle Rückfragen
 
@@ -125,7 +125,7 @@ Vor dem ersten UI-Paket: F19.
 - F8 (neu gefasst): Dein Ablauf – VS Code mit Monarch öffnen, Repos über monarch dazuholen – braucht genau einen Arbeitsbereich; das ist geklärt. Offen ist nur der Fall, dass Du ein **zweites VS-Code-Fenster** mit einem anderen Repo öffnest (z. B. nur Marathon) und dort ebenfalls ein Repo dazuholst. VS Code kann eine Arbeitsbereichsdatei nur in einem Fenster gleichzeitig öffnen.
   - a) **Einer für alles:** `~/.monarch/workspaces/monarch.code-workspace`. monarch fügt die Repos dem einen Arbeitsbereich hinzu und holt dessen Fenster nach vorn; zwei monarch-Arbeitsbereiche gleichzeitig gibt es nicht.
   - b) **Einer je Start-Repo:** `~/.monarch/workspaces/<Start-Repo>/monarch.code-workspace`. Zwei Fenster mit getrennten Repo-Listen sind möglich; beide heißen in der Titelleiste „monarch".
-  - Vorschlag: a.
+  - Vorschlag: a. - ja, da gehe ich mit. Mein Modus operanti ist, alles in einem Fenster zu haben, da mir das wechseln lästig wurde. Brauche ich mal ein Repo im eigenen Fenster, kann ich das ohne Monarch laden. 
 
 **Abnahme durch Martin**
 - Im Einzelordner-Fenster ein zweites Repo wählen: kein Dialog, kein spürbarer Abbruch; ein laufender Chat arbeitet sichtbar weiter.
@@ -228,4 +228,8 @@ Vor dem ersten UI-Paket: F19.
 
 ## Notizen
 
-–
+. weitere nachrichten während lauf - bisher geht das nur über notes
+. großer lauf: alle geplanten releases aus mission.md umsetzen,
+eigenständig neue chats starten, ggf. mit mehreren Chats parallel an
+mehreren Releases arbeiten - setzt voraus, dass alle fragen geklärt und
+entscheidungen getroffen sind
