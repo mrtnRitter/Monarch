@@ -1,7 +1,7 @@
 {
     "name": "monarch",
     "displayName": "monarch",
-    "version": "0.27.0",
+    "version": "0.28.0",
     "publisher": "mrtnritter",
     "description": "Chat with awork agents in VS Code. Relays work to co-agents without credits while waiting.",
     "license": "UNLICENSED",
@@ -60,6 +60,14 @@
             {
                 "command": "monarch.addChat",
                 "title": "monarch: Add chat"
+            },
+            {
+                "command": "monarch.startBigRun",
+                "title": "monarch: Start big run"
+            },
+            {
+                "command": "monarch.stopBigRun",
+                "title": "monarch: Stop big run"
             }
         ],
         "configuration": {
