@@ -14,19 +14,20 @@
 
 | ID | Paket | Dateien | Abhängig von | Modus | Review | Status |
 |---|---|---|---|---|---|---|
-| T1 | UI-Regeln | docs/ui-rules.md | – | direct | B | Prüfung |
-| T2 | Parser Taskliste und Mission | vscode/src/mission.js, vscode/test/mission_test.js | – | direct | B | Prüfung |
-| T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | Prüfung |
-| T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | Prüfung |
-| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft |
-| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft |
-| T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | läuft |
-| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | Prüfung |
-| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | läuft |
-| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | Prüfung |
-| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | läuft (doczilla_21) |
-| T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | läuft |
+| T1 | UI-Regeln | docs/ui-rules.md | – | direct | B | fertig |
+| T2 | Parser Taskliste und Mission | vscode/src/mission.js, vscode/test/mission_test.js | – | direct | B | fertig |
+| T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | fertig |
+| T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | fertig |
+| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | fertig |
+| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | fertig |
+| T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | fertig |
+| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | fertig |
+| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | fertig |
+| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | fertig |
+| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | fertig |
+| T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | fertig |
 | T13 | Integration und VSIX | vscode/monarch-0.28.0.vsix | T1–T12 | direct | B | läuft |
+| T14 | Fortsetzen ohne gespeicherten Chat | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T9 | direct | B | läuft |
 
 ## Entscheidungen
 
@@ -52,3 +53,4 @@
 - T6: Kürzungsreihenfolge bleibt; `detail_for` kürzt zuerst weitere laufende Namen, dann den ersten – die Unklarheit aus der Sachprüfung ist damit geklärt.
 - T5: Nach Pause `error` mitten im Release gilt der Weg wie nach einem Neustart – sonst liefe der alte Agent neben dem neuen weiter.
 - T11/T12: Startbedingung des Großen Laufs überall wie im Code: mindestens ein Release `bereit`, alle übrigen `umgesetzt`, `abgenommen` oder `geparkt` – Mission 0.28.0 Nr. 15; „alle nicht abgenommenen“ hätte den Vorschlag nach jedem umgesetzten Release verhindert.
+- T14: Ein fehlgeschlagener `client.cancel` hält das Fortsetzen nicht auf (nur Log) – beendete Läufe lassen sich nicht abbrechen; ohne gespeicherten Chat käme der Große Lauf sonst nie aus der Pause `error`. Danach VSIX neu bauen.
