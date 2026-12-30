@@ -1,0 +1,37 @@
+# Taskliste – monarch 0.28.0 (Großer Lauf mit Fortschrittsleiste)
+
+## Globale Vorgaben
+
+- Version: `0.28.0` (`vscode/package.json`, VSIX `vscode/monarch-0.28.0.vsix`)
+- Verträge: `docs/spec.md` Abschnitte 1–8; Entscheidungen: `docs/mission.md` 0.28.0 Nr. 1–20
+- Gestaltung: `docs/ui-mockup.html` (Abschnitt „0.28.0“), Regeln: `docs/ui-rules.md`
+- Oberflächentexte Deutsch, Du-Form; Schritt-, Relay- und ORCA-Ergebniszeilen englisch
+- Befehle: `monarch.startBigRun` = „monarch: Start big run“, `monarch.stopBigRun` = „monarch: Stop big run“
+- Taskliste `.agent/tasks.md`, Lauf-Zustand `.monarch/bigrun.json`, Fahrplan `docs/mission.md`
+- Farben und Abstände nur aus VS-Code-Theme-Variablen; Balken 22 px, Strich 2 px, Liste höchstens 45 % Fensterhöhe
+
+## Pakete
+
+| ID | Paket | Dateien | Abhängig von | Modus | Review | Status |
+|---|---|---|---|---|---|---|
+| T1 | UI-Regeln | docs/ui-rules.md | – | direct | B | läuft |
+| T2 | Parser Taskliste und Mission | vscode/src/mission.js, vscode/test/mission_test.js | – | direct | B | läuft |
+| T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | läuft |
+| T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | offen |
+| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | offen |
+| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js | T1 | direct | B | offen |
+| T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | offen |
+| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | offen |
+| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | offen |
+| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | offen |
+| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, skills/monarch-co-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | offen |
+| T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | offen |
+| T13 | Integration und VSIX | vscode/monarch-0.28.0.vsix | T1–T12 | direct | B | offen |
+
+## Entscheidungen
+
+- T0: Neue und geänderte Oberflächentexte Deutsch; der englische Bestand bleibt bis zu einem eigenen Release (Notiz in `docs/mission.md`) – Umfang 0.28.0 nicht sprengen.
+- T0: `docs/ui-rules.md` wird mit dem Release abgenommen; UI-Pakete warten nur auf das Review von T1, nicht auf Martin – Lauf ohne Zwischenstopp.
+- T0: `vscode/package.json` (Version, zwei Befehle) liefert der Hauptagent selbst – awork verweigert den Download dieser Datei.
+- T0: `docs/mission-log.md` kann monarch noch nicht löschen; Martin entfernt die Datei – `ORCA: delete` kommt erst mit 0.34.0.
+- T0: Ergebniszeilen, Schrittzeilen und Befehlstitel bleiben englisch, wie im Mockup (`Big run: started`).

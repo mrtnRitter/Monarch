@@ -1,0 +1,118 @@
+# Spec – monarch
+
+Vertrag für Dateien, Formate und Abläufe, die monarch liest oder schreibt. Abschnitte mit „fest“ ändert kein späterer Release (Großer Lauf, `docs/mission.md` 0.28.0 „Technik“).
+
+## 1. Projektstruktur (fest, ab 0.28.0)
+
+- `.agent/` ist versioniert und enthält nur den laufenden Release: `.agent/tasks.md`.
+- `.monarch/` bleibt lokal und ignoriert: `.monarch/bigrun.json`, `.monarch/downloads/`.
+- `docs/mission.md` (Fahrplan, ersetzt `docs/mission-log.md`), `docs/spec.md` (dieser Vertrag), `docs/ui-rules.md` (UI-Regeln), `AGENTS.md` (Konventionen).
+- Migration: Fehlt `.agent/tasks.md` und gibt es `.monarch/tasks.md`, verschiebt monarch die Datei einmalig nach `.agent/tasks.md` (Umbenennen, Inhalt unverändert).
+
+## 2. `.agent/tasks.md` (fest)
+
+- Maßgeblich ist die erste Markdown-Tabelle, deren Kopfzeile genau diese Zellen hat (getrimmt): `ID | Paket | Dateien | Abhängig von | Modus | Review | Status`. Sie endet an der ersten Zeile, die nicht mit `|` beginnt.
+- Zellen werden getrimmt; `\|` ist ein wörtlicher senkrechter Strich. Zeilen mit leerer `ID` werden übersprungen.
+- `ID`: `T<n>`. `Abhängig von`: `–`, `-` oder leer = keine; sonst kommagetrennte IDs.
+- `Status` beginnt mit einem Statuswort: `offen`, `läuft`, `Prüfung`, `fertig`, `geparkt` (Groß-/Kleinschreibung egal). `läuft (<co_agent_id>)` nennt den Co-Agenten. Unbekannt = `null` (zählt wie `offen`).
+- Aufräumregel: Beim Abschluss eines Releases leert der Hauptagent die Datei (Abschnitt bleibt leer oder Datei ohne Tabelle).
+
+## 3. `docs/mission.md` – Übersichtstabelle (fest)
+
+- Maßgeblich ist die erste Markdown-Tabelle mit der Kopfzeile `Release | Thema | Voraussetzung | Review | Status` (Regeln wie Abschnitt 2).
+- `Status` beginnt mit einem Statuswort: `geplant`, `bereit`, `in Arbeit`, `umgesetzt`, `abgenommen`, `geparkt`; danach darf ` – <Hinweis>` folgen (Gedankenstrich oder `-`). Unbekannt = `null`.
+- `Voraussetzung`: `–`, `-` oder leer = keine; sonst kommagetrennte Release-Nummern.
+- Der Hauptagent setzt einen Release zu Beginn auf `in Arbeit` und in der Antwort mit `commit` und `stopzilla` auf `umgesetzt`.
+
+## 4. Spawn-Briefing und Paketzuordnung (fest)
+
+- Die erste Zeile `TASK: T<n>` eines Spawn-Briefings ordnet den Co-Agenten dem Paket `T<n>` zu (Regex `^\s*TASK:\s*(T\d+)\b`, mehrzeilig, Groß-/Kleinschreibung egal, gespeichert als `T<n>`). Ohne Zeile: kein Paket.
+- Rolle → Phase: `review`/`reviewer` → Rolle `Review`, `contract` → `Contract`, alle anderen und ohne `ROLE:` → `Worker`. Arbeitet ein `Worker`: Paket `läuft`; arbeitet `Review` oder `Contract`: Paket `Prüfung`.
+- Zeiten misst monarch: `first_started_at` (erster Start), `started_at` (letzter Start, auch nach `send`), `ended_at` (Ende des letzten Laufs), `answered` (letzter Lauf erfolgreich beantwortet). `stopzilla` und `cancel` ändern `ended_at` und `answered` eines beendeten Laufs nicht.
+- Job: `job_open` wird beim ersten `spawn` eines Chats `true` und mit `stopzilla` `false`.
+
+## 5. Paketstatus in der Anzeige
+
+Interne Schlüssel: `open`, `run`, `review`, `done`, `parked` (Anzeige: Kreis, Dreieck, Lupe, Haken, Pause).
+
+1. Taskliste `fertig` → `done`, `geparkt` → `parked`.
+2. Sonst arbeitet ein Co-Agent des Pakets: `review`, wenn ein arbeitender `Review`/`Contract` dabei ist, sonst `run`; `who` = dieser Co-Agent (bei mehreren der zuletzt gestartete), `since` = sein `started_at`.
+3. Sonst Taskliste `Prüfung` → `review`, `läuft` → `run`; Taskliste `offen`/`null` mit Co-Agenten → nach der Rolle des zuletzt gestarteten (`review` oder `run`); ohne Co-Agenten → `open`. In diesem Fall `since = null`.
+- Paketdauer (nur `done`): frühestes `first_started_at` bis spätestes `ended_at` seiner Co-Agenten; ohne Co-Agenten `null`.
+- Co-Agent-Status: arbeitet → `run`, wartet auf `AFTER:` → `open`, `answered` → `done`, sonst `cancelled`.
+
+## 6. Fortschrittsleiste
+
+- Release-Lauf: sichtbar, wenn die Taskliste mindestens 3 Pakete hat und `job_open` gilt; sonst verborgen.
+- Großer Lauf: sichtbar im Chatbereich des Laufs vom Start bis zum Ende, auch ohne Taskliste.
+- Release-Laufzeit: ab frühestem `first_started_at` der Co-Agenten (Großer Lauf: `started_at` des Releases).
+- **ETA Release** (Minuten): ab 2 `done`-Paketen mit Dauer: Median der Dauern × offene Pakete (nicht `done`/`parked`) ÷ Parallelität; vorher `null`, ohne offene Pakete `0`. Parallelität = Summe der Laufzeiten aller `Worker`-Läufe ÷ Länge der Vereinigung dieser Zeitintervalle (laufende bis jetzt), mindestens 1.
+- **ETA Großer Lauf**: `null`, solange kein Release fertig ist oder die Release-ETA `null` ist; sonst Release-ETA + Median der fertigen Release-Dauern × offene Releases; ohne Rest `0`.
+- Rundung: `max(5, round(m / 5) * 5)`, `0` bleibt `0`. Anzeige `ETA –`, `ETA ~<m>`, bei `0` `fertig`.
+- Strich: Release-Lauf `fertig/gesamt`; Großer Lauf `(fertige Releases + fertig/gesamt des laufenden) ÷ Releases`.
+- Die Anzeige ist optionale Arbeit: entkoppelt, entprellt, mit Zeitlimit beim Lesen; sie hält Relay, Stopp und Abschluss nie auf.
+
+### Anzeigemodell (Host → Chatfenster, `{type: 'progress', model}`; `model = null` blendet aus)
+
+```text
+model = { mode: 'release'|'bigrun', now, release: {id, name, blocked}, packages: [Package], done, total,
+          started_at, eta_min, fill, run: null | {done, total, started_at, eta_min, releases: [ReleaseRow]} }
+Package    = {id, name, status, who, since, duration_ms, agents: [Agent]}
+Agent      = {id, role: 'Worker'|'Review'|'Contract', status: 'open'|'run'|'done'|'cancelled', started_at, ended_at}
+ReleaseRow = {id, name, status: 'open'|'run'|'blocked'|'done', package_count, duration_ms, started_at, packages: [Package]|null}
+```
+Zeiten in ms seit Epoche; `release.id/name` im Release-Lauf `null`.
+
+## 7. ORCA `bigrun` (fest)
+
+- `### ORCA: bigrun` ohne Ziel und Body. Der Hauptagent gibt ihn aus, wenn nach einer Aktualisierung von `docs/mission.md` alle nicht abgenommenen Releases auf `bereit` stehen.
+- monarch prüft den Umfang (Abschnitt 8) und zeigt bei Erfolg die Vorschlagskarte; Ergebniszeile `bigrun: proposed <n> releases (<erster> – <letzter>)`, sonst abgelehnt mit `bigrun: <release> is <status>` bzw. `bigrun: no release is bereit`.
+
+## 8. Großer Lauf
+
+- **Umfang:** alle Releases mit `bereit` in Tabellenreihenfolge; `umgesetzt`, `abgenommen`, `geparkt` werden übersprungen; ein Release mit `geplant`, `in Arbeit` oder unbekanntem Status verhindert den Start.
+- **Vorschlagskarte:** „Großer Lauf: <n> Releases nacheinander umsetzen (<erster> – <letzter>)?“, Hinweis „Jeder Release bekommt einen eigenen Chat. Anhalten: monarch: Stop big run“, Knöpfe **Starten** / **Später**. Befehl `monarch: Start big run` zeigt dieselbe Karte im aktiven Chat oder setzt einen angehaltenen bzw. unterbrochenen Lauf fort.
+- **Ablauf:** je Release ein neuer Chat im selben Chatbereich mit demselben Hauptagenten und Repo. Vorher: Voraussetzungen `umgesetzt`/`abgenommen` (sonst Pause `prerequisite`), keine bereitgehaltenen Dateien (sonst Pause `staged`).
+- Startnachricht: `Großer Lauf: Setze Release <x> laut \`docs/mission.md\` um. Frag nur bei einer Blockade.`
+- Fortsetzen nach Neustart: zuerst Agent und Co-Agenten des unterbrochenen Chats stoppen wie `stopzilla`, dann neuer Chat mit `Großer Lauf: Setze Release <x> laut \`docs/mission.md\` fort. Der vorige Chat wurde unterbrochen; nicht übernommene Lieferungen fehlen. Gleiche \`.agent/tasks.md\` mit dem Repo ab.`
+- **Weiter oder Pause:** Endet ein Agentenlauf des Lauf-Chats (busy → idle), liest monarch die Übersichtstabelle: `umgesetzt`/`abgenommen` und kein Co-Agent arbeitet oder wartet → Release fertig, nächster startet; sonst Pause `blocked` mit genau einer Benachrichtigung je Pause. Wird der Chat wieder busy (Antwort von Martin), läuft der Lauf weiter.
+- **Stop im Chat:** Pause `manual`, ohne Benachrichtigung; eine neue Nachricht setzt fort.
+- **`monarch: Stop big run`:** läuft ein Release, hält der Lauf nach ihm an (`stop_after_current`); ist er angehalten oder unterbrochen, endet er sofort.
+- **Neustart von VS Code:** `running`/`paused` wird `interrupted`; Benachrichtigung mit **Fortsetzen**.
+- Ein Großer Lauf je VS-Code-Fenster.
+
+Texte (Deutsch; Schrittzeilen und Ergebniszeilen bleiben englisch):
+
+| Anlass | Benachrichtigung | Knopf |
+|---|---|---|
+| Pause `blocked` | `Großer Lauf angehalten: <x> wartet auf Deine Antwort.` | Zum Chat |
+| Pause `prerequisite` | `Großer Lauf angehalten: <x> braucht <y> (Status: <s>).` | Zum Chat |
+| Pause `staged` | `Großer Lauf angehalten: Im Chat von <x> sind noch Dateien bereitgehalten.` | Zum Chat |
+| Pause `error` | `Großer Lauf angehalten: <x> konnte nicht starten (<grund>).` | Zum Chat |
+| Neustart | `Großer Lauf unterbrochen bei <x>.` | Fortsetzen |
+| Stop angefordert | `Großer Lauf hält nach <x> an.` | – |
+| angehalten | `Großer Lauf angehalten nach <x>.` | – |
+| fertig | `Großer Lauf fertig: <n> Releases umgesetzt.` | – |
+| Start abgelehnt | `Großer Lauf startet nicht: <x> steht auf <status>.` / `Großer Lauf startet nicht: Kein Release steht auf bereit.` / `Ein Großer Lauf läuft bereits.` | – |
+
+Schrittzeilen: `Big run: started (<n> releases)`, `Big run: <x> started`, `Big run: <x> done`, `Big run: paused (<reason>)`, `Big run: resumed`, `Big run: stopped`, `Big run: finished`.
+
+### `.monarch/bigrun.json` (fest, `version: 1`)
+
+```json
+{
+  "version": 1,
+  "state": "running | paused | interrupted | stopped | done",
+  "pause": null,
+  "stop_after_current": false,
+  "repo": "<Ordnername>", "repo_path": "<Pfad>", "agent_id": "<Hauptagent>",
+  "started_at": 0, "ended_at": null, "current": 0,
+  "releases": [
+    { "id": "0.29.0", "name": "<Thema>", "requires": ["0.28.0"], "status": "open | running | done",
+      "thread_id": null, "started_at": null, "ended_at": null, "packages": null }
+  ]
+}
+```
+- `pause`: `null` oder `{reason: 'blocked'|'manual'|'prerequisite'|'staged'|'error'|'restart', release, since, detail, notified}`.
+- `packages`: zuletzt bekannte, nicht leere Paketliste des Releases im Format `Package` (Abschnitt 6). Bei Abschluss eines Releases werden nicht geparkte Pakete auf `done` gesetzt und die Liste eingefroren.
+- Unbekannte oder beschädigte Datei: kein Lauf (Warnung im Log), nie Absturz.
