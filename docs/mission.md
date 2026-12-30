@@ -18,8 +18,9 @@ Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) �
 | 0.35.0 | Private Repos (bisher 0.36.0) | – | B | bereit |
 | 0.36.0 | Screenshots einfügen und ansehen (bisher 0.37.0) | – | A, Upload B | bereit |
 | 0.37.0 | Nachrichten während eines Laufs (bisher 0.38.0) | 0.29.0 | B | bereit |
+| 0.38.0 | Oberfläche auf Deutsch | 0.37.0 | A | bereit |
 
-**Reihenfolge:** 0.28.0 läuft in einem normalen Chat. Danach installierst Du die neue Version und übernimmst die geänderten Skills in awork; dann setzt ein Großer Lauf 0.29.0 – 0.37.0 um, sobald alle `bereit` sind.
+**Reihenfolge:** 0.28.0 läuft in einem normalen Chat. Danach installierst Du die neue Version und übernimmst die geänderten Skills in awork; dann setzt ein Großer Lauf 0.29.0 – 0.38.0 um, sobald alle `bereit` sind.
 
 ## Übergreifend
 
@@ -29,7 +30,7 @@ Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) �
 - **Mockup:** `docs/ui-mockup.html` ist abgenommen und die Vorlage für jedes UI-Paket; was es nicht zeigt, legen die Entscheidungen des Releases fest.
 - **Die Mission hält nur Offenes:** Abgenommene Releases und verworfene Ideen werden entfernt; die Git-Historie reicht.
 
-**UI-Regeln** (F19): `docs/ui-rules.md`, abgeleitet aus dem heutigen Stand und dem Mockup; die Oberflächensprache ist Deutsch. Du nimmst sie mit 0.28.0 ab; danach gilt sie für jedes UI-Paket.
+**UI-Regeln** (F19): `docs/ui-rules.md`, abgeleitet aus dem heutigen Stand und dem Mockup; alles, was der Nutzer sieht, ist Deutsch; intern bleibt Englisch (Umstellung des Bestands: 0.38.0). Du nimmst sie mit 0.28.0 ab; danach gilt sie für jedes UI-Paket.
 
 ## 0.28.0 – Großer Lauf mit Fortschrittsleiste (bisher 0.34.0, 0.35.0)
 
@@ -270,7 +271,21 @@ Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) �
 - Nachgeschobene Nachricht: klar als „noch nicht gelesen" erkennbar, ohne zu stören; die Markierung verschwindet von selbst.
 - Nachschieben, während nur Minis arbeiten: Der Agent antwortet gleich, der Lauf geht ohne Lücke weiter.
 
+## 0.38.0 – Oberfläche auf Deutsch
+
+**Ziel:** Alles, was Martin sieht, ist Deutsch; intern bleibt Englisch.
+
+**Entscheidungen**
+1. **Deutsch:** alle sichtbaren Texte im Chatfenster (Beschriftungen, Tooltips, Platzhalter, Karten, Warn- und Fehlerboxen), Schritt- und Relay-Zeilen in der Schrittzeile, die angezeigten Ergebniszeilen der ORCA-Befehle, VS-Code-Benachrichtigungen und Dialoge, Befehlstitel der Befehlspalette (auch `monarch: Start big run` / `Stop big run` samt Hinweis der Vorschlagskarte) und Beschreibungen der Einstellungen.
+2. **Englisch bleibt** alles, was Agenten lesen oder schreiben: ORCA-Befehle, `[monarch …]`-Marker, die Relay-Nachricht und ihre Ergebniszeilen an den Agenten, der Vorspann `[monarch files]`; dazu Log-Ausgaben, Code, Bezeichner und Einstellungsschlüssel.
+3. Die Anzeige übersetzt englische Ergebniszeilen für Martin; der Agent bekommt sie unverändert.
+4. Alle sichtbaren Texte stehen an einer Stelle im Code, damit keiner doppelt gepflegt wird.
+5. Die Kürzel C, M, K, R der Statusleiste bleiben.
+
+**Abnahme durch Martin**
+- Lauf mit Minis: keine englische Zeile im Chat, in Benachrichtigungen oder in der Befehlspalette.
+- Schmales Chatfenster: Die längeren deutschen Texte sprengen nichts.
+
 ## Notizen
 
-- Bestehende englische Oberflächentexte auf Deutsch umstellen (Folge von F19): noch keinem Release zugeordnet; bis dahin gilt die Regel für neue und geänderte Texte.
 - Mehrere Hauptagenten parallel im Großen Lauf: eigenes Thema, sobald der lineare Lauf steht; nur für Releases ohne gemeinsame Dateien und ohne Abhängigkeit untereinander.

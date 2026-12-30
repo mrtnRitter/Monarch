@@ -81,7 +81,7 @@ Zeiten in ms seit Epoche; `release.id/name` im Release-Lauf `null`.
 - **Neustart von VS Code:** `running`/`paused` wird `interrupted`; Benachrichtigung mit **Fortsetzen**.
 - Ein Großer Lauf je VS-Code-Fenster.
 
-Texte (Deutsch; Schrittzeilen und Ergebniszeilen bleiben englisch):
+Texte für den Nutzer (Deutsch). Ergebniszeilen der ORCA-Befehle (z. B. `bigrun: proposed …`) bleiben englisch, weil sie auch an den Agenten gehen; ihre Anzeige stellt 0.38.0 um.
 
 | Anlass | Benachrichtigung | Knopf |
 |---|---|---|
@@ -93,9 +93,10 @@ Texte (Deutsch; Schrittzeilen und Ergebniszeilen bleiben englisch):
 | Stop angefordert | `Großer Lauf hält nach <x> an.` | – |
 | angehalten | `Großer Lauf angehalten nach <x>.` | – |
 | fertig | `Großer Lauf fertig: <n> Releases umgesetzt.` | – |
+| Stop ohne Lauf | `Kein Großer Lauf aktiv.` | – |
 | Start abgelehnt | `Großer Lauf startet nicht: <x> steht auf <status>.` / `Großer Lauf startet nicht: Kein Release steht auf bereit.` / `Ein Großer Lauf läuft bereits.` | – |
 
-Schrittzeilen: `Big run: started (<n> releases)`, `Big run: <x> started`, `Big run: <x> done`, `Big run: paused (<reason>)`, `Big run: resumed`, `Big run: stopped`, `Big run: finished`.
+Schrittzeilen: `Großer Lauf: gestartet (<n> Releases)`, `Großer Lauf: <x> gestartet`, `Großer Lauf: <x> fertig`, `Großer Lauf: angehalten (<grund>)`, `Großer Lauf: fortgesetzt`, `Großer Lauf: beendet`, `Großer Lauf: fertig`. `<grund>`: `blocked` → `wartet auf Antwort`, `manual` → `Stop`, `prerequisite` → `Voraussetzung fehlt`, `staged` → `Dateien bereitgehalten`, `error` → `Fehler`, `restart` → `Neustart`.
 
 ### `.monarch/bigrun.json` (fest, `version: 1`)
 
