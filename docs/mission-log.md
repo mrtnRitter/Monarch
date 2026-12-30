@@ -285,3 +285,5 @@ Vor dem ersten UI-Paket: F19. Ab 0.35.0 kann ein Großer Lauf die übrigen Relea
 - Mehrere Hauptagenten parallel im Großen Lauf: eigenes Thema, sobald der lineare Lauf steht; nur für Releases ohne gemeinsame Dateien und ohne Abhängigkeit untereinander. - verwerfen wir erstmal
 
 - vorschlag: großer lauf als ersten release, damit alle anderen releases danach durchlaufen können. 
+- zusätzlich zur Kontextfenster zeigen wir noch eine Prozentanzeige, die wiedergibt, wieviel "Monat" in Prozet übrig ist. Dazu stellen wir in den Settings den Reset-Tag des Creditzählers ein (inklusive) und rechnen dann von heute bis zu diesem Tag und geben es in % aus. Das als Workaround, bis wir den aktuellen Verbrauch über die API lesen können. 
+- 
