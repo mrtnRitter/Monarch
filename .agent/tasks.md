@@ -17,12 +17,12 @@
 | T1 | UI-Regeln | docs/ui-rules.md | – | direct | B | Prüfung |
 | T2 | Parser Taskliste und Mission | vscode/src/mission.js, vscode/test/mission_test.js | – | direct | B | Prüfung |
 | T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | Prüfung |
-| T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | läuft |
-| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft |
-| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft |
-| T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | offen |
-| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | offen |
-| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | offen |
+| T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | Prüfung |
+| T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft (minizilla_7) |
+| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft (minizilla_8) |
+| T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | läuft |
+| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | läuft |
+| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | läuft |
 | T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | offen |
 | T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, skills/monarch-co-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | offen |
 | T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | offen |
@@ -39,3 +39,6 @@
 - T5: Ein Agentenlauf-Ende zählt erst, nachdem der Lauf-Chat im laufenden Release einmal busy war – `new_chat` meldet sonst ein Leerlauf-Ende vor der Startnachricht.
 - T6: `vscode/test/webview_notes_test.js` darf die erwartete Skriptliste um `progress.js` ergänzen – der Test prüft die Ladereihenfolge der Skripte.
 - T7: Die Panel-Stile liegen schon in `vscode/media/progress.css` (T6); T7 ändert sie nur bei Bedarf.
+- T5: `begin` bekommt ein `signal`; nach Zeitablauf bricht BigRun es ab, damit ein spät gestarteter Chat keinen doppelten Release erzeugt (Sachprüfung C2).
+- T6: Sichtbarkeit nach Status `run`/`review`, nicht nach `since`; Laufzeiten ticken, solange der Balken sichtbar und der Lauf nicht fertig ist; Tooltips fertiger Pakete mit Dauer und Agenten (Sachprüfung C2).
+- T9: Alle Hooks übergeben das gleichbleibende Port-Objekt (spec §9), weil BigRun Chats per Identität vergleicht.

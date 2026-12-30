@@ -117,3 +117,11 @@ Schrittzeilen: `Großer Lauf: gestartet (<n> Releases)`, `Großer Lauf: <x> gest
 - `pause`: `null` oder `{reason: 'blocked'|'manual'|'prerequisite'|'staged'|'error'|'restart', release, since, detail, notified}`.
 - `packages`: zuletzt bekannte, nicht leere Paketliste des Releases im Format `Package` (Abschnitt 6). Bei Abschluss eines Releases werden nicht geparkte Pakete auf `done` gesetzt und die Liste eingefroren.
 - Unbekannte oder beschädigte Datei: kein Lauf (Warnung im Log), nie Absturz.
+
+## 9. Chat-Port und Hooks (Chatbereich ↔ Großer Lauf)
+
+- Jeder Chatbereich liefert genau ein gleichbleibendes Port-Objekt: `{view, repo: {name, path}, agent_id, thread_id(), staged_count(), co_agents_active(), begin(text, {signal}), stop_thread(thread_id), reveal()}`. `co_agents_active()` zählt Co-Agenten in `working` oder `waiting`.
+- `begin`: bricht bei abgebrochenem `signal` ohne Wirkung ab; sonst neuer Chat, Nachricht senden ohne auf die Antwort zu warten. Ein Abbruch nach dem Start der Nachricht stoppt den Agenten dieses Chats.
+- `stop_thread`: lädt den gespeicherten Chat dieses Threads und stoppt Agent und Co-Agenten wie `stopzilla`; ohne gespeicherten Chat nur Abbruch des Threads.
+- Hooks des Chatbereichs (alle mit dem Port, nie abgewartet, Fehler nur geloggt): `on_busy` (Wechsel idle → busy), `on_idle` (busy → idle), `on_manual_stop` (vor Stop im Chat), `on_progress(port, model)`, `on_bigrun_command(port, {signal}) → {ok, line, card?}`, `on_bigrun_start(port)`, `on_bigrun_later(port)`, `bigrun_for(port) → Zustand|null`, `reveal(port)`.
+- Vorschlagskarte im Chatfenster: Nachricht `{type: 'message', item: {role: 'bigrun', count, first, last}}`; Knöpfe senden `{type: 'bigrun_start'}` bzw. `{type: 'bigrun_later'}`.
