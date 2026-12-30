@@ -129,7 +129,7 @@ Vor dem ersten UI-Paket: F19. Ab 0.35.0 kann ein Großer Lauf die übrigen Relea
 - F8 (neu gefasst): Dein Ablauf – VS Code mit Monarch öffnen, Repos über monarch dazuholen – braucht genau einen Arbeitsbereich; das ist geklärt. Offen ist nur der Fall, dass Du ein **zweites VS-Code-Fenster** mit einem anderen Repo öffnest (z. B. nur Marathon) und dort ebenfalls ein Repo dazuholst. VS Code kann eine Arbeitsbereichsdatei nur in einem Fenster gleichzeitig öffnen.
   - a) **Einer für alles:** `~/.monarch/workspaces/monarch.code-workspace`. monarch fügt die Repos dem einen Arbeitsbereich hinzu und holt dessen Fenster nach vorn; zwei monarch-Arbeitsbereiche gleichzeitig gibt es nicht.
   - b) **Einer je Start-Repo:** `~/.monarch/workspaces/<Start-Repo>/monarch.code-workspace`. Zwei Fenster mit getrennten Repo-Listen sind möglich; beide heißen in der Titelleiste „monarch".
-  - Vorschlag: a.
+  - Vorschlag: a. - ja, ok. Grundidee ist, alles in einem Fenster zu haben, zweites Fenster kann repo trotzdem ja auch immer ohne Monarch laden
 
 **Abnahme durch Martin**
 - Im Einzelordner-Fenster ein zweites Repo wählen: kein Dialog, kein spürbarer Abbruch; ein laufender Chat arbeitet sichtbar weiter.
@@ -282,4 +282,6 @@ Vor dem ersten UI-Paket: F19. Ab 0.35.0 kann ein Großer Lauf die übrigen Relea
 
 ## Notizen
 
-- Mehrere Hauptagenten parallel im Großen Lauf: eigenes Thema, sobald der lineare Lauf steht; nur für Releases ohne gemeinsame Dateien und ohne Abhängigkeit untereinander.
+- Mehrere Hauptagenten parallel im Großen Lauf: eigenes Thema, sobald der lineare Lauf steht; nur für Releases ohne gemeinsame Dateien und ohne Abhängigkeit untereinander. - verwerfen wir erstmal
+
+- vorschlag: großer lauf als ersten release, damit alle anderen releases danach durchlaufen können. 
