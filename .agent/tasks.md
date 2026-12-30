@@ -19,12 +19,12 @@
 | T3 | Session: Paketzuordnung, Zeiten, Job, ORCA bigrun | vscode/src/session.js, vscode/test/session_progress_test.js | – | direct | B | Prüfung |
 | T4 | Anzeigemodell und ETA | vscode/src/progress.js, vscode/test/progress_test.js | T2, T3 | direct | B | Prüfung |
 | T5 | Großer Lauf: Ablaufsteuerung | vscode/src/bigrun.js, vscode/test/bigrun_test.js | T2 | direct | B | läuft (minizilla_7) |
-| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft (minizilla_8) |
+| T6 | Fortschrittsbalken | vscode/media/progress.js, vscode/media/progress.css, vscode/media/chat.js, vscode/src/chat_html.js, vscode/test/webview_progress_test.js, vscode/test/webview_notes_test.js | T1 | direct | B | läuft |
 | T7 | Aufklappliste | vscode/media/progress_panel.js, vscode/media/progress.css, vscode/src/chat_html.js, vscode/test/webview_progress_panel_test.js | T6 | direct | B | läuft |
-| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | läuft |
-| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | läuft |
-| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | offen |
-| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, skills/monarch-co-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | offen |
+| T8 | Vorschlagskarte | vscode/media/chat.js, vscode/media/chat.css, vscode/test/webview_bigrun_card_test.js | T6 | direct | B | Prüfung |
+| T9 | Chatbereich: Fortschritt, Migration, Lauf-Hooks | vscode/src/chat_view.js, vscode/test/chat_view_progress_test.js | T3, T4 | direct | B | läuft (minizilla_17) |
+| T10 | Großer Lauf anbinden: Panels, Befehle | vscode/src/chat_panels.js, vscode/src/extension.js, vscode/test/bigrun_panels_test.js | T5, T9 | direct | B | läuft |
+| T11 | Skills und Prompts umstellen | skills/monarch-main-agent_skill.md, zillas/codezilla.md, zillas/doczilla.md | – | direct | B | läuft |
 | T12 | README und AGENTS.md | README.md, AGENTS.md | T10 | direct | B | offen |
 | T13 | Integration und VSIX | vscode/monarch-0.28.0.vsix | T1–T12 | direct | B | offen |
 
@@ -42,3 +42,10 @@
 - T5: `begin` bekommt ein `signal`; nach Zeitablauf bricht BigRun es ab, damit ein spät gestarteter Chat keinen doppelten Release erzeugt (Sachprüfung C2).
 - T6: Sichtbarkeit nach Status `run`/`review`, nicht nach `since`; Laufzeiten ticken, solange der Balken sichtbar und der Lauf nicht fertig ist; Tooltips fertiger Pakete mit Dauer und Agenten (Sachprüfung C2).
 - T9: Alle Hooks übergeben das gleichbleibende Port-Objekt (spec §9), weil BigRun Chats per Identität vergleicht.
+- T5: Der Lauf-Chat wird über das Port-Objekt erkannt, nicht über Repo und Agent – sonst steuert ein zweiter Chat im selben Repo den Lauf mit.
+- T5/T9: `thread_id` des Releases wird gespeichert, sobald der Thread existiert – sonst arbeitet der alte Agent nach einem Neustart weiter.
+- T5: Pausen `prerequisite` und `staged` lösen sich nach dem nächsten Agentenlauf von selbst, sobald die Bedingung erfüllt ist – Mission 0.28.0 Nr. 17.
+- T6/T7: dritte Korrektur am Balken geht mit der Liste an einen neuen Worker – höchstens zwei Korrekturrunden je Paket; Scrollanker, Ticken und Zeilenaufbau hängen zusammen.
+- T9/T10: Der Lauf-Chat ist gegen versehentliches Wechseln und Schließen geschützt (Spec §8) – sonst hält der Lauf einen fremden Chat für den Release.
+- T11: `skills/monarch-co-agent_skill.md` bleibt unverändert – sie nennt weder Taskliste noch Mission-Log.
+- T13: `vscode/package.json` (0.28.0, zwei Befehle) ist vom Hauptagenten geliefert.

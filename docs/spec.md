@@ -75,11 +75,13 @@ Zeiten in ms seit Epoche; `release.id/name` im Release-Lauf `null`.
 - **Ablauf:** je Release ein neuer Chat im selben Chatbereich mit demselben Hauptagenten und Repo. Vorher: Voraussetzungen `umgesetzt`/`abgenommen` (sonst Pause `prerequisite`), keine bereitgehaltenen Dateien (sonst Pause `staged`).
 - Startnachricht: `Großer Lauf: Setze Release <x> laut \`docs/mission.md\` um. Frag nur bei einer Blockade.`
 - Fortsetzen nach Neustart: zuerst Agent und Co-Agenten des unterbrochenen Chats stoppen wie `stopzilla`, dann neuer Chat mit `Großer Lauf: Setze Release <x> laut \`docs/mission.md\` fort. Der vorige Chat wurde unterbrochen; nicht übernommene Lieferungen fehlen. Gleiche \`.agent/tasks.md\` mit dem Repo ab.`
-- **Weiter oder Pause:** Endet ein Agentenlauf des Lauf-Chats (busy → idle), liest monarch die Übersichtstabelle: `umgesetzt`/`abgenommen` und kein Co-Agent arbeitet oder wartet → Release fertig, nächster startet; sonst Pause `blocked` mit genau einer Benachrichtigung je Pause. Wird der Chat wieder busy (Antwort von Martin), läuft der Lauf weiter.
+- **Weiter oder Pause:** Endet ein Agentenlauf des Lauf-Chats (busy → idle), liest monarch die Übersichtstabelle: `umgesetzt`/`abgenommen` und kein Co-Agent arbeitet oder wartet → Release fertig, nächster startet; sonst Pause `blocked` mit genau einer Benachrichtigung je Pause. Wird der Chat wieder busy (Antwort von Martin), läuft der Lauf weiter. Bei Pause `prerequisite` oder `staged` prüft monarch nach jedem Ende eines Agentenlaufs in diesem Chat die Bedingung neu: erfüllt → der Release startet; sonst bleibt die Pause ohne neue Benachrichtigung.
 - **Stop im Chat:** Pause `manual`, ohne Benachrichtigung; eine neue Nachricht setzt fort.
 - **`monarch: Stop big run`:** läuft ein Release, hält der Lauf nach ihm an (`stop_after_current`); ist er angehalten oder unterbrochen, endet er sofort.
 - **Neustart von VS Code:** `running`/`paused` wird `interrupted`; Benachrichtigung mit **Fortsetzen**.
-- Ein Großer Lauf je VS-Code-Fenster.
+- Ein Großer Lauf je VS-Code-Fenster. Er gehört zu genau einem Chatbereich (Vergleich über das Port-Objekt, nicht über Repo oder Agent).
+- **Schutz des Lauf-Chats:** Solange der Lauf aktiv ist, lehnt monarch in seinem Chatbereich Neuer Chat, Chat öffnen, Chat übernehmen, Löschen des laufenden Chats, Wechsel von Agent oder Repo und Schließen des Bereichs ab: `In diesem Chat läuft ein Großer Lauf. Zuerst beenden: monarch: Stop big run`.
+- **Klick auf Starten, während der Agent noch arbeitet:** Der Lauf startet, sobald dieser Agentenlauf endet.
 
 Texte für den Nutzer (Deutsch). Ergebniszeilen der ORCA-Befehle (z. B. `bigrun: proposed …`) bleiben englisch, weil sie auch an den Agenten gehen; ihre Anzeige stellt 0.38.0 um.
 
@@ -94,7 +96,7 @@ Texte für den Nutzer (Deutsch). Ergebniszeilen der ORCA-Befehle (z. B. `bigrun:
 | angehalten | `Großer Lauf angehalten nach <x>.` | – |
 | fertig | `Großer Lauf fertig: <n> Releases umgesetzt.` | – |
 | Stop ohne Lauf | `Kein Großer Lauf aktiv.` | – |
-| Start abgelehnt | `Großer Lauf startet nicht: <x> steht auf <status>.` / `Großer Lauf startet nicht: Kein Release steht auf bereit.` / `Ein Großer Lauf läuft bereits.` | – |
+| Start abgelehnt | `Großer Lauf startet nicht: <x> steht auf <status>.` / `Großer Lauf startet nicht: Kein Release steht auf bereit.` / `Großer Lauf startet nicht: docs/mission.md ist nicht lesbar.` / `Ein Großer Lauf läuft bereits.` Unbekannter Status: `unbekannt`. | – |
 
 Schrittzeilen: `Großer Lauf: gestartet (<n> Releases)`, `Großer Lauf: <x> gestartet`, `Großer Lauf: <x> fertig`, `Großer Lauf: angehalten (<grund>)`, `Großer Lauf: fortgesetzt`, `Großer Lauf: beendet`, `Großer Lauf: fertig`. `<grund>`: `blocked` → `wartet auf Antwort`, `manual` → `Stop`, `prerequisite` → `Voraussetzung fehlt`, `staged` → `Dateien bereitgehalten`, `error` → `Fehler`, `restart` → `Neustart`.
 
@@ -116,12 +118,15 @@ Schrittzeilen: `Großer Lauf: gestartet (<n> Releases)`, `Großer Lauf: <x> gest
 ```
 - `pause`: `null` oder `{reason: 'blocked'|'manual'|'prerequisite'|'staged'|'error'|'restart', release, since, detail, notified}`.
 - `packages`: zuletzt bekannte, nicht leere Paketliste des Releases im Format `Package` (Abschnitt 6). Bei Abschluss eines Releases werden nicht geparkte Pakete auf `done` gesetzt und die Liste eingefroren.
-- Unbekannte oder beschädigte Datei: kein Lauf (Warnung im Log), nie Absturz.
+- `thread_id`: gespeichert, sobald der Thread des Release-Chats existiert, nicht erst am Ende des Laufs; sonst ließe sich der Chat nach einem Neustart nicht stoppen.
+- Unbekannte, unvollständige oder beschädigte Datei (ein Feld fehlt oder hat den falschen Typ): kein Lauf (Warnung im Log), nie Absturz. Fehlende Datei: kein Lauf, keine Warnung.
 
 ## 9. Chat-Port und Hooks (Chatbereich ↔ Großer Lauf)
 
-- Jeder Chatbereich liefert genau ein gleichbleibendes Port-Objekt: `{view, repo: {name, path}, agent_id, thread_id(), staged_count(), co_agents_active(), begin(text, {signal}), stop_thread(thread_id), reveal()}`. `co_agents_active()` zählt Co-Agenten in `working` oder `waiting`.
-- `begin`: bricht bei abgebrochenem `signal` ohne Wirkung ab; sonst neuer Chat, Nachricht senden ohne auf die Antwort zu warten. Ein Abbruch nach dem Start der Nachricht stoppt den Agenten dieses Chats.
-- `stop_thread`: lädt den gespeicherten Chat dieses Threads und stoppt Agent und Co-Agenten wie `stopzilla`; ohne gespeicherten Chat nur Abbruch des Threads.
+- Jeder Chatbereich liefert genau ein gleichbleibendes Port-Objekt: `{view, repo: {name, path}, agent_id, thread_id(), staged_count(), co_agents_active(), busy(), begin(text, {signal}), stop_thread(thread_id, {signal}), reveal()}`. `co_agents_active()` zählt Co-Agenten in `working` oder `waiting`; `busy()` = der Hauptagent dieses Chats arbeitet.
+- `begin`: bricht bei abgebrochenem `signal` ohne Wirkung ab; sonst neuer Chat, Nachricht senden ohne auf die Antwort zu warten. Ein Abbruch vor dem Absenden verhindert das Absenden, ein späterer stoppt den Agenten dieses Chats, ohne `on_manual_stop` auszulösen.
+- `stop_thread`: lädt den gespeicherten Chat dieses Threads und stoppt Agent und Co-Agenten wie `stopzilla`; ohne gespeicherten Chat nur Abbruch des Threads. Bei schon abgebrochenem `signal` ohne Wirkung; ein begonnener Stopp läuft zu Ende.
 - Hooks des Chatbereichs (alle mit dem Port, nie abgewartet, Fehler nur geloggt): `on_busy` (Wechsel idle → busy), `on_idle` (busy → idle), `on_manual_stop` (vor Stop im Chat), `on_progress(port, model)`, `on_bigrun_command(port, {signal}) → {ok, line, card?}`, `on_bigrun_start(port)`, `on_bigrun_later(port)`, `bigrun_for(port) → Zustand|null`, `reveal(port)`.
 - Vorschlagskarte im Chatfenster: Nachricht `{type: 'message', item: {role: 'bigrun', count, first, last}}`; Knöpfe senden `{type: 'bigrun_start'}` bzw. `{type: 'bigrun_later'}`.
+- `read_mission({signal, repo: {name, path}})` liest `docs/mission.md` des Repos aus dem Lauf, ohne aktiven Lauf des vorschlagenden Chats. `propose` liefert bei Ablehnung zusätzlich `text`, die deutsche Meldung aus Abschnitt 8.
+- Schrittzeilen zu einem Start (`gestartet`, `fortgesetzt`) gibt BigRun erst nach `begin` aus, weil `begin` den Verlauf leert. `record_packages` löst kein `on_change` aus, sonst entsteht eine Schleife mit `on_progress`.
