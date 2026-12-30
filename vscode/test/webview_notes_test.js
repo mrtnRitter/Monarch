@@ -84,7 +84,7 @@ try {
     assert.match(template_root.querySelector('[data-el="input"]').placeholder, /Enter = send, Shift\+Enter = new line/);
     for (const forbidden of ['header', 'agents', 'agent', 'notes', 'notes_pane']) assert.equal(template_root.querySelector(`[data-el="${forbidden}"]`), null);
     const scripts = [...window.document.querySelectorAll('script[src]')].map(script => script.getAttribute('src').split('/').at(-1));
-    assert.deepEqual(scripts, ['markdown.js', 'chat_time.js', 'chat_scroll.js', 'chat_layout.js', 'chat.js', 'chat_host.js']);
+    assert.deepEqual(scripts, ['markdown.js', 'chat_time.js', 'chat_scroll.js', 'chat_layout.js', 'progress.js', 'progress_panel.js', 'chat.js', 'chat_host.js']);
     assert.match(html, /default-src 'none'; style-src vscode-resource:; img-src data:; script-src 'nonce-[0-9a-f]{32}';/);
 
     post({ type: 'host_init', notes_visible: false, notes_width: 220, notes_position: 'left', new_chat_position: 'left', input_height: 84 });

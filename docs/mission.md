@@ -8,7 +8,7 @@ Status: `geplant` (Fragen offen) · `bereit` (alles entschieden, kann starten) �
 
 | Release | Thema | Voraussetzung | Review | Status |
 |---|---|---|---|---|
-| 0.28.0 | Großer Lauf mit Fortschrittsleiste (bisher 0.34.0, 0.35.0) | – | B | in Arbeit |
+| 0.28.0 | Großer Lauf mit Fortschrittsleiste (bisher 0.34.0, 0.35.0) | – | B | umgesetzt |
 | 0.29.0 | Chat entschlacken, Statusleiste, offizielle Rückfragen (bisher 0.28.0) | – | A, Karten B | bereit |
 | 0.30.0 | Fortsetzen nach Neustart (bisher 0.29.0) | 0.28.0 | B | bereit |
 | 0.31.0 | Agenten aufräumen (bisher 0.30.0) | – | A | bereit |

@@ -10,7 +10,7 @@ function chat_html({ webview, extension_uri }) {
 
     return `<!DOCTYPE html><html><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; img-src data:; script-src 'nonce-${nonce}';">
-<link rel="stylesheet" href="${asset('chat.css')}"></head><body>
+<link rel="stylesheet" href="${asset('chat.css')}"><link rel="stylesheet" href="${asset('progress.css')}"></head><body>
 <div class="app">
 <main class="main" id="main">
 <div class="areas" id="areas"></div>
@@ -26,6 +26,7 @@ function chat_html({ webview, extension_uri }) {
 <div class="chat area" data-el="chat">
 <div class="messages" data-el="messages"></div>
 <button class="new-answer hidden" data-el="new_answer" type="button" title="New answer – click to jump to it"></button>
+<div class="progress-zone" data-el="progress"></div>
 <div class="input-area">
 <div class="splitter" data-el="splitter" title="Drag to resize the input"></div>
 <div class="input-toolbar" data-el="statusbar">
@@ -50,6 +51,8 @@ function chat_html({ webview, extension_uri }) {
 <script nonce="${nonce}" src="${asset('chat_time.js')}"></script>
 <script nonce="${nonce}" src="${asset('chat_scroll.js')}"></script>
 <script nonce="${nonce}" src="${asset('chat_layout.js')}"></script>
+<script nonce="${nonce}" src="${asset('progress.js')}"></script>
+<script nonce="${nonce}" src="${asset('progress_panel.js')}"></script>
 <script nonce="${nonce}" src="${asset('chat.js')}"></script>
 <script nonce="${nonce}" src="${asset('chat_host.js')}"></script></body></html>`;
 }

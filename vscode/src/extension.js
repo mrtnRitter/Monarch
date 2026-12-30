@@ -3,7 +3,7 @@
 const vscode = require('vscode');
 const { AworkClient, OAuth } = require('./awork');
 const { ChatPanels } = require('./chat_panels');
-const { set_log } = require('./log');
+const { set_log, log } = require('./log');
 
 function _config() {
     return vscode.workspace.getConfiguration('monarch');
@@ -23,6 +23,8 @@ function activate(context) {
     // API key of the removed Month item (0.16 and older)
     context.secrets.delete('monarch.apiKey').then(undefined, () => {});
     const panels = new ChatPanels(context, client, oauth);
+    try { Promise.resolve(panels.activate_bigrun?.()).catch(error => log(`big run activation failed: ${error.message}`)); }
+    catch (error) { log(`big run activation failed: ${error.message}`); }
     const run = action => async () => {
         try {
             await action();
@@ -42,8 +44,14 @@ function activate(context) {
             await oauth.logout();
             await Promise.all(panels.all().map(async chat => { chat.forget_user(); await chat.refresh(); }));
         })),
-        vscode.commands.registerCommand('monarch.newChat', run(() => panels.active().new_chat())),
+        vscode.commands.registerCommand('monarch.newChat', run(() => {
+            const chat = panels.active();
+            chat.check_bigrun_lock?.();
+            return chat.new_chat();
+        })),
         vscode.commands.registerCommand('monarch.stop', run(() => panels.active().stop())),
+        vscode.commands.registerCommand('monarch.startBigRun', run(() => panels.start_big_run())),
+        vscode.commands.registerCommand('monarch.stopBigRun', run(() => panels.stop_big_run())),
         vscode.commands.registerCommand('monarch.addChat', run(() => panels.add_chat())),
         vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration('monarch.agents') || event.affectsConfiguration('monarch.agentFilter')) {

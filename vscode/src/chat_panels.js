@@ -2,6 +2,7 @@
 /** Sidebar chat areas and their shared webview host. */
 const vscode = require('vscode');
 const { ChatView } = require('./chat_view');
+const { BigRun } = require('./bigrun');
 const { make_repo_colors } = require('./workspace');
 const { chat_html } = require('./chat_html');
 const { insert_index, next_active } = require('../media/chat_layout');
@@ -15,7 +16,7 @@ function _config() {
 }
 
 class ChatPanels {
-    constructor(context, client, oauth, { ChatViewClass = ChatView } = {}) {
+    constructor(context, client, oauth, { ChatViewClass = ChatView, BigRunClass = BigRun } = {}) {
         this.context = context;
         this.client = client;
         this.oauth = oauth;
@@ -26,6 +27,8 @@ class ChatPanels {
         this._view_dispose_listener = null;
         this._on_change = () => this._changed();
         this._reveal_thread = (thread_id, self) => this.reveal_thread(thread_id, self);
+        this._pending_bigrun_starts = new Set();
+        this.bigrun = new BigRunClass(this._bigrun_options());
         this.colors = make_repo_colors(context.globalState, () => (this.entries || [])
             .map(entry => entry.chat.current_repo?.()?.name)
             .filter(Boolean));
@@ -40,8 +43,224 @@ class ChatPanels {
         entry.port = this._make_port(entry);
     }
 
+    _bigrun_options() {
+        return {
+            load: async ({ signal } = {}) => {
+                for (const folder of vscode.workspace.workspaceFolders || []) {
+                    if (signal?.aborted) throw new Error('load aborted');
+                    const uri = vscode.Uri.joinPath(folder.uri, '.monarch', 'bigrun.json');
+                    let bytes;
+                    try {
+                        bytes = await vscode.workspace.fs.readFile(uri);
+                    } catch (error) {
+                        if (!['ENOENT', 'FileNotFound'].includes(error.code)) this._log_error(error);
+                        continue;
+                    }
+                    try {
+                        const state = JSON.parse(Buffer.from(bytes).toString('utf8'));
+                        if (['running', 'paused', 'interrupted'].includes(state?.state)) return state;
+                    } catch (error) {
+                        this._log_error(error);
+                    }
+                }
+                return null;
+            },
+            save: async (state, { signal } = {}) => {
+                if (signal?.aborted) throw new Error('save aborted');
+                const root = vscode.Uri.file(state.repo_path);
+                const directory = vscode.Uri.joinPath(root, '.monarch');
+                const uri = vscode.Uri.joinPath(directory, 'bigrun.json');
+                await vscode.workspace.fs.createDirectory(directory);
+                if (signal?.aborted) throw new Error('save aborted');
+                await vscode.workspace.fs.writeFile(uri, Buffer.from(JSON.stringify(state, null, 2), 'utf8'));
+            },
+            read_mission: async ({ signal, repo } = {}) => {
+                if (signal?.aborted) throw new Error('read_mission aborted');
+                if (!repo?.path) throw new Error('repository path is unavailable');
+                const uri = vscode.Uri.joinPath(vscode.Uri.file(repo.path), 'docs', 'mission.md');
+                const bytes = await vscode.workspace.fs.readFile(uri);
+                if (signal?.aborted) throw new Error('read_mission aborted');
+                return Buffer.from(bytes).toString('utf8');
+            },
+            notify: (kind, text, actions) => {
+                const method = kind === 'info' ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
+                return method?.call(vscode.window, text, ...actions);
+            },
+            on_action: (action, bigrun) => this._bigrun_action(action, bigrun),
+            step: (port, text) => port?.view?.show_step(text),
+            on_change: () => {
+                for (const entry of this.entries || []) {
+                    try { entry.chat.refresh_progress(); } catch (error) { this._log_error(error); }
+                }
+            },
+            log: text => this._log_error(text),
+        };
+    }
+
     _options(repo, agent_id) {
-        return { repo, colors: this.colors, on_change: this._on_change, reveal_thread: this._reveal_thread, window_idle: () => (this.entries || []).every(entry => this._can_close(entry.chat)), agent_id };
+        return {
+            repo,
+            colors: this.colors,
+            on_change: this._on_change,
+            reveal_thread: this._reveal_thread,
+            window_idle: () => (this.entries || []).every(entry => this._can_close(entry.chat)),
+            agent_id,
+            bigrun_for: port => this.bigrun_for(port),
+            on_progress: (port, model) => this._on_bigrun_progress(port, model),
+            on_busy: port => this._launch_bigrun('on_busy', port),
+            on_idle: port => this._on_bigrun_idle(port),
+            on_manual_stop: port => this._on_bigrun_manual_stop(port),
+            on_bigrun_command: port => this._propose_bigrun(port),
+            on_bigrun_start: port => this._on_bigrun_start(port),
+            on_bigrun_later: port => this._pending_bigrun_starts.delete(port),
+            reveal: port => this._reveal_port(port),
+        };
+    }
+
+    _launch_bigrun(method, ...args) {
+        try {
+            Promise.resolve(this.bigrun[method](...args)).catch(error => this._log_error(error));
+        } catch (error) {
+            this._log_error(error);
+        }
+    }
+
+    _on_bigrun_idle(port) {
+        const pending_start = this._pending_bigrun_starts.delete(port);
+        Promise.resolve().then(async () => {
+            try {
+                await this.bigrun.on_idle(port);
+                if (pending_start) await this.bigrun.start(port);
+            } catch (error) {
+                this._log_error(error);
+            }
+        });
+    }
+
+    _on_bigrun_manual_stop(port) {
+        this._pending_bigrun_starts.delete(port);
+        this._launch_bigrun('on_manual_stop', port);
+    }
+
+    _on_bigrun_start(port) {
+        if (!port) return;
+        try {
+            if (port.busy()) {
+                this._pending_bigrun_starts.add(port);
+                return;
+            }
+        } catch (error) {
+            this._log_error(error);
+            return;
+        }
+        this._launch_bigrun('start', port);
+    }
+
+    async _propose_bigrun(port) {
+        try {
+            return await this.bigrun.propose(port);
+        } catch (error) {
+            this._log_error(error);
+            return { ok: false, line: 'bigrun: not available' };
+        }
+    }
+
+    _on_bigrun_progress(port, model) {
+        if (model?.mode === 'bigrun') this._launch_bigrun('record_packages', port, model.packages);
+    }
+
+    bigrun_for(port) {
+        return this.bigrun.bound(port) && this.bigrun.active() ? this.bigrun.state : null;
+    }
+
+    _bigrun_action(action, bigrun) {
+        if (action === 'Fortsetzen') return this.start_big_run();
+        if (action !== 'Zum Chat') return;
+        const entry = this.entries.find(item => this._chat_port(item) === bigrun.chat);
+        if (entry) this._show_entry(entry);
+    }
+
+    _reveal_port(port) {
+        const entry = this.entries.find(item => this._chat_port(item) === port);
+        if (!entry) return false;
+        this._show_entry(entry);
+        return true;
+    }
+
+    _show_entry(entry) {
+        try {
+            const pending = vscode.commands.executeCommand('monarch.chat.focus');
+            pending?.then?.(undefined, error => this._log_error(error));
+        } catch (error) {
+            this._log_error(error);
+        }
+        this.active_id = entry.chat.id;
+        this._post_message({ type: 'focus_area', chat_id: entry.chat.id });
+    }
+
+    _show_bigrun_notice(text) {
+        try {
+            const pending = vscode.window.showWarningMessage(text);
+            pending?.then?.(undefined, error => this._log_error(error));
+        } catch (error) {
+            this._log_error(error);
+        }
+    }
+
+    async _resume_entry(state) {
+        const entry = this.entries.find(item => {
+            const port = this._chat_port(item);
+            try {
+                return port.repo?.path === state.repo_path && port.agent_id === state.agent_id
+                    && !port.busy() && port.staged_count() === 0 && !port.thread_id();
+            } catch (error) {
+                this._log_error(error);
+                return false;
+            }
+        });
+        if (entry) return entry;
+        const created = this._make_chat({ name: state.repo, uri: vscode.Uri.file(state.repo_path) }, state.agent_id);
+        this._post_message({ type: 'add_area', chat_id: created.chat.id, index: this.entries.indexOf(created) });
+        this._send_notes_groups();
+        return created;
+    }
+
+    async activate_bigrun() {
+        await this.bigrun.activate();
+    }
+
+    async start_big_run() {
+        if (!this.bigrun.active()) {
+            const entry = this._entry(this.active_id) || this.entries[0];
+            if (!entry) return;
+            const result = await this._propose_bigrun(this._chat_port(entry));
+            if (!result?.ok) {
+                this._show_bigrun_notice(result?.text || 'Großer Lauf startet nicht: docs/mission.md ist nicht lesbar.');
+                return;
+            }
+            this._show_entry(entry);
+            entry.chat.show_bigrun_card(result.card);
+            return;
+        }
+        const state = this.bigrun.state;
+        if (state.state === 'interrupted') {
+            const entry = await this._resume_entry(state);
+            this._show_entry(entry);
+            await this.bigrun.resume(this._chat_port(entry));
+            return;
+        }
+        if (state.state === 'paused') {
+            await this.bigrun.resume(this.bigrun.chat);
+            return;
+        }
+        if (state.state === 'running') {
+            const entry = this._entry(this.active_id) || this.entries[0];
+            if (entry) await this.bigrun.start(this._chat_port(entry));
+        }
+    }
+
+    async stop_big_run() {
+        await this.bigrun.request_stop();
     }
 
     _log_error(error) {
@@ -50,6 +269,13 @@ class ChatPanels {
 
     _entry(chat_id) {
         return this.entries.find(entry => entry.chat.id === chat_id) || null;
+    }
+
+    _chat_port(entry) {
+        try { return entry?.chat.bigrun_port?.() || null; } catch (error) {
+            this._log_error(error);
+            return null;
+        }
     }
 
     _make_port(entry) {
@@ -198,12 +424,17 @@ class ChatPanels {
     close_area(chat_id) {
         const entry = this._entry(chat_id);
         if (!entry) return false;
+        if (this.bigrun.active() && this.bigrun.bound(this._chat_port(entry))) {
+            this._post_message({ type: 'error', chat_id, text: 'In diesem Chat läuft ein Großer Lauf. Zuerst beenden: monarch: Stop big run', transient: true });
+            return false;
+        }
         if (this.entries.length < 2 || !this._can_close(entry.chat)) {
             this._post_message({ type: 'error', chat_id, text: close_notice, transient: true });
             return false;
         }
         const ids = this.entries.map(item => item.chat.id);
         const old_active = this.active_id;
+        this._pending_bigrun_starts.delete(this._chat_port(entry));
         try { entry.chat.dispose(); } catch (error) { this._log_error(error); }
         this.entries = this.entries.filter(item => item !== entry);
         this._post_message({ type: 'remove_area', chat_id });
@@ -300,6 +531,8 @@ class ChatPanels {
     }
 
     dispose() {
+        try { Promise.resolve(this.bigrun.dispose()).catch(error => this._log_error(error)); } catch (error) { this._log_error(error); }
+        this._pending_bigrun_starts.clear();
         this._view_listener?.dispose();
         this._view_dispose_listener?.dispose();
         this._view_listener = null;

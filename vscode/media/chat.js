@@ -4,6 +4,7 @@ window.monarch_chat = {
         const { render_markdown, escape_html } = window.monarch_markdown;
         const { time_text, divider_for } = window.monarch_time;
         const element = name => root.querySelector('[data-el="' + name + '"]');
+        const progress = window.monarch_progress?.create(element('progress'));
         const global_listeners = [];
         const resize_observers = [];
         const timers = new Set();
@@ -489,6 +490,32 @@ window.monarch_chat = {
             keep_scroll(line, 'other');
         }
 
+        function bigrun_card(item) {
+            const card = document.createElement('div');
+            card.className = 'question';
+            card.appendChild(Object.assign(document.createElement('div'), {
+                className: 'question-text',
+                textContent: `Großer Lauf: ${item.count} Releases nacheinander umsetzen (${item.first} – ${item.last})?`,
+            }));
+            card.appendChild(Object.assign(document.createElement('div'), {
+                className: 'question-hint',
+                textContent: 'Jeder Release bekommt einen eigenen Chat. Anhalten: monarch: Stop big run',
+            }));
+            let chosen = false;
+            for (const [label, type] of [['Starten', 'bigrun_start'], ['Später', 'bigrun_later']]) {
+                const button = Object.assign(document.createElement('button'), { className: 'option', type: 'button', textContent: label });
+                button.addEventListener('click', () => {
+                    if (chosen) return;
+                    chosen = true;
+                    button.classList.add('chosen');
+                    card.querySelectorAll('button').forEach(node => { node.disabled = true; });
+                    post({ type });
+                });
+                card.appendChild(button);
+            }
+            return card;
+        }
+
         // one single-choice question: a click sends the option; otherwise answers are collected and sent together
         function question_card(item) {
             const card = document.createElement('div');
@@ -538,6 +565,7 @@ window.monarch_chat = {
         function add_message(item) {
             if (item.role === 'step' || item.role === 'info') return add_step(item.text);
             if (item.role === 'question') return append(question_card(item), 'answer');
+            if (item.role === 'bigrun') return append(bigrun_card(item), 'answer');
             // warnings (e.g. files not downloaded) stay until closed
             if (item.role === 'error' || item.role === 'warning') {
                 const box = document.createElement('div');
@@ -745,6 +773,8 @@ window.monarch_chat = {
             } else if (data.type === 'models') {
                 state.models = { default: data.default || {}, models: data.models || [] };
                 element('model').textContent = model_label();
+            } else if (data.type === 'progress') {
+                progress?.update(data.model);
             } else if (data.type === 'attachments') {
                 element('attachments').replaceChildren(...data.items.map(item => {
                     const chip = document.createElement('span');
@@ -885,6 +915,7 @@ window.monarch_chat = {
         function dispose() {
             if (disposed) return;
             disposed = true;
+            progress?.dispose();
             global_listeners.splice(0).forEach(remove => remove());
             window.clearInterval(working_interval);
             for (const timer of timers) window.clearTimeout(timer);

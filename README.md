@@ -24,6 +24,12 @@ Multiple `AFTER:` lines are allowed; all listed co-agents must finish before lau
 
 ```
 monarch/
+├── .agent/
+│   └── tasks.md          # versioned task list for the running release
+├── docs/
+│   ├── mission.md        # release roadmap
+│   ├── spec.md           # file and behavior contract
+│   └── ui-rules.md       # UI rules
 ├── vscode/                 # VS Code extension (all monarch code)
 │   ├── package.json        # extension manifest and settings
 │   ├── src/                # extension code
@@ -46,8 +52,8 @@ Requirements: VS Code 1.85+ with the built-in Git extension, an awork account in
 
 ```bash
 cd monarch/vscode
-python build_vsix.py                         # -> monarch-0.27.0.vsix
-code --install-extension monarch-0.27.0.vsix
+python build_vsix.py                         # -> monarch-0.28.0.vsix
+code --install-extension monarch-0.28.0.vsix
 ```
 
 Or in VS Code: Extensions view → `…` → **Install from VSIX…**. `Optional local tests (node, no network): for f in test/*_test.js; do node "$f"; done` – `test/webview_notes_test.js` needs jsdom (`NODE_PATH=<folder>/node_modules`).
@@ -74,7 +80,7 @@ The skills use the neutral terms *main agent* and *co-agent* and the placeholder
 
 Every user, also the agent owner, does this once:
 
-1. **Install** `monarch-0.27.0.vsix` (see *Installation*) and reload VS Code (Command Palette → **Developer: Reload Window**).
+1. **Install** `monarch-0.28.0.vsix` (see *Installation*) and reload VS Code (Command Palette → **Developer: Reload Window**).
 2. **Sign in:** Open **monarch** in the activity bar and click **Sign in** (or Command Palette → **monarch: Sign in**). The browser opens; log in to awork and select the workspace.
 3. **Check the agents:** Open the **Model** menu in a chat to choose its agent. If an agent shared with you is missing, set **Monarch: Agent Filter** (`monarch.agentFilter`) to `all`.
 4. **Test files:** Start a **new chat** (blue **+**) and send: `Create output/download_test.txt with three lines.`
@@ -161,6 +167,30 @@ The labels of Chat, Co-Credits, Co-Agenten and Stop come from `labels` of the se
 A chat continued in the awork web app is updated in the chat window after `syncInterval` seconds. Files from answers that were not started in monarch are not written into the repo.
 
 
+### Progress bar
+
+The progress bar appears in a release run when `.agent/tasks.md` contains at least three packages and the release job is open. It stays until `stopzilla`. During a Big run, it remains visible from run start through completion, even for releases with fewer than three packages.
+
+The icons mean: circle `offen`, triangle `läuft`, magnifier `Prüfung`, check `fertig`, and pause `geparkt`; on a blocked Big-run release, pause means the run is `angehalten`. Click the bar or press Enter to open the list; click the bar again or press Esc to close it. The bar shows package completion, elapsed time, and an ETA. A release ETA can be calculated after at least two completed packages have recorded durations. The Big-run ETA can be calculated after at least one completed release has a recorded duration and the current release ETA is available; estimates are rounded to five minutes.
+
+Package names and statuses come from `.agent/tasks.md`. The line `TASK: T<n>` in a spawn brief associates a co-agent with that package. If `.agent/tasks.md` is missing and `.monarch/tasks.md` exists, monarch moves the old file once to `.agent/tasks.md` without changing its contents.
+
+The two Markdown tables use fixed headers and status words: `.agent/tasks.md` uses `ID | Paket | Dateien | Abhängig von | Modus | Review | Status` and `offen`, `läuft` (optionally `(<co_agent_id>)`), `Prüfung`, `fertig`, `geparkt`; `docs/mission.md` uses `Release | Thema | Voraussetzung | Review | Status` and `geplant`, `bereit`, `in Arbeit`, `umgesetzt`, `abgenommen`, `geparkt`. See `docs/spec.md` for the parsing contract.
+
+### Big run
+
+A Big run can start only when at least one release in `docs/mission.md` is `bereit` and every other release is `umgesetzt`, `abgenommen`, or `geparkt`; those releases are skipped. A release marked `geplant`, `in Arbeit`, or with an unknown status blocks the run.
+
+Start from the proposal card or `monarch: Start big run`. The card says `Großer Lauf: <n> Releases nacheinander umsetzen (<erster> – <letzter>)?` and `Jeder Release bekommt einen eigenen Chat. Anhalten: monarch: Stop big run`; its buttons are **Starten** and **Später**. Each release runs in a new chat in the same chat area with the same main agent and repo. The command shows the proposal card in the active chat, or resumes a paused or interrupted run.
+
+A release waits to start if its prerequisite is not yet `umgesetzt` or `abgenommen`, or if its chat still has staged files. When an agent run ends, the release is complete only if its mission status is `umgesetzt` or `abgenommen` and no co-agent is working or waiting; otherwise the Big run pauses and notifies once. Replying in the run chat resumes a blocked pause. Prerequisite and staged-file pauses are checked again when an agent run ends, and the release starts automatically once the condition is met.
+
+`monarch: Stop big run` stops after the current release. If the run is paused or interrupted, it stops immediately.
+
+The run state is stored in `.monarch/bigrun.json`. After a VS Code restart, an in-progress run is marked interrupted. Resume it from the **Fortsetzen** notification or `monarch: Start big run`: monarch stops the old chat's agent and co-agents like `stopzilla`, then continues the release in a new chat. Staged deliveries that were not taken over are missing, so reconcile `.agent/tasks.md` with the repo.
+
+The run chat is protected while the Big run is active: starting a new chat there, opening or taking over another chat, removing the running chat from history, changing its agent or repo, and closing its chat area are refused. The warning is `In diesem Chat läuft ein Großer Lauf. Zuerst beenden: monarch: Stop big run`.
+
 ### Chat view
 
 | Item | Display |
@@ -224,6 +254,7 @@ An agent with `coAgentId` or `roles` configured controls co-agents with blocks a
 | `### ORCA: cancel <id>` | Stop one co-agent |
 | `### ORCA: wait` | Keep waiting |
 | `### ORCA: inspect` + `ATTACH:` lines | For special cases (relay diffs normally replace it): send files to the agent for its own review, at once: `ATTACH: <co-agent id>` (all its staged files), `ATTACH: <repo path>` (staged version, else local repo), `ATTACH: repo:<repo path>` (local repo version, e.g. the base of a staged file); max. 20 files per answer. Wakes no co-agent and writes nothing. Not allowed in the same answer as `spawn`, `send`, `wait`, `commit` or `stopzilla` |
+| `### ORCA: bigrun` | Check `docs/mission.md` and show the proposal card when at least one release is `bereit` and all others are `umgesetzt`, `abgenommen`, or `geparkt`; those other releases are skipped. |
 | `### ORCA: notes` + complete new notes | Replace the notes of this chat (empty = clear); refused if the user changed them after the agent's last message, then the agent is woken with the current notes. Wakes no co-agent, works without `coAgentId` |
 | `### ORCA: commit` | Write all staged co-agent files into the repo; failed ones stay staged. With no staged files, it is accepted if this answer wrote own files. The body may carry the auto-commit message |
 | `### ORCA: stopzilla` | Stop all co-agents, close the job |
@@ -268,4 +299,6 @@ For terminal tabs with repo names, use this settings JSON block:
 | `monarch: Sign in` / `monarch: Sign out` | OAuth sign-in in the browser / delete the stored sign-in |
 | `monarch: New chat` | Starts a new chat in the active chat area |
 | `monarch: Add chat` (`monarch.addChat`) | Adds a new chat area beside the open chats, on the right or left according to `monarch.newChatPosition` (not in the active area) |
+| `monarch: Start big run` (`monarch.startBigRun`) | Shows the proposal card in the active chat, or resumes a paused or interrupted run |
+| `monarch: Stop big run` (`monarch.stopBigRun`) | Stops after the current release, or immediately when paused or interrupted |
 | `monarch: Stop agent and co-agents` | Same as the Stop button |

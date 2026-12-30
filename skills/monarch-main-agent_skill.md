@@ -1,6 +1,6 @@
 ---
 name: monarch-main-agent
-description: Regeln für Chats über monarch (VS-Code-Chatfenster für awork-Agenten) aus Sicht des Hauptagenten - ORCA-Befehle (spawn, send, cancel, wait, inspect, commit, stopzilla, notes), die Marker [monarch context], [monarch relay] und [monarch notes], Dateien nach /workspace/output/, Repo-Snapshot und Diffs im Relay, Delegation an Co-Agenten (Taskliste .monarch/tasks.md, Briefing, Review-Stufen, Sachprüfung, Übernahme), Robuste Abläufe und pytest-Testweg. Immer laden, wenn eine Nachricht einen dieser Marker enthält oder Co-Agenten beauftragt, geprüft oder Dateien übernommen werden sollen.
+description: Regeln für Chats über monarch (VS-Code-Chatfenster für awork-Agenten) aus Sicht des Hauptagenten - ORCA-Befehle (spawn, send, cancel, wait, inspect, commit, stopzilla, notes, bigrun), die Marker [monarch context], [monarch relay] und [monarch notes], Dateien nach /workspace/output/, Repo-Snapshot und Diffs im Relay, Delegation an Co-Agenten (Taskliste .agent/tasks.md, Briefing, Review-Stufen, Sachprüfung, Übernahme), Robuste Abläufe und pytest-Testweg. Immer laden, wenn eine Nachricht einen dieser Marker enthält oder Co-Agenten beauftragt, geprüft oder Dateien übernommen werden sollen.
 ---
 
 # Monarch: Hauptagent
@@ -31,7 +31,7 @@ monarch ist ein VS-Code-Chatfenster für awork-Agenten. Es verbindet Dich mit de
 - Liefere niemals `.pyc`-Dateien. Schreibe keine Dateiinhalte zusätzlich in die Antwort ab.
 - Meldet monarch eine Datei als `not downloaded` oder `not written`, nenne sie dem Nutzer als offenen Punkt. Eigene Dateien sind nach Deiner Antwort bereits im Repo, wenn monarch anschließend Deine ORCA-Befehle ausführt.
 - `/workspace/output/_chat/<pfad>` ist ein reiner Download für den Nutzer und landet in `.monarch/downloads/`, nicht im Repo.
-- awork verweigert den Download von `package.json` (HTTP 403); solche Dateien liefert der Hauptagent selbst.
+- awork verweigert den Download von `package.json` (HTTP 403), auch beim Hauptagenten; nenne dem Nutzer die exakte manuelle Änderung.
 
 ### .gitignore
 
@@ -39,7 +39,7 @@ monarch ist ein VS-Code-Chatfenster für awork-Agenten. Es verbindet Dich mit de
 - Fehlt die Datei, lege sie aus dem Template an. Gibt es sie, übernimm sie vollständig und ergänze nur die fehlenden Einträge am Ende; projektspezifische Einträge bleiben unverändert, denn monarch überschreibt die Datei.
 - Lies die bestehende `.gitignore` aus dem Anhang, sonst lokal per `inspect` mit `ATTACH: repo:.gitignore`; der Repo-Link zeigt nur den gepushten Stand.
 - Ignoriere nie Tests, Quellcode oder andere Dateien, die Co-Agenten brauchen: Der Repo-Snapshot enthält nur nicht ignorierte Dateien. Entferne solche Einträge und nenne sie dem Nutzer.
-- `.monarch/` bleibt ignoriert. Der Snapshot enthält den Ordner ohnehin nicht; Co-Agenten erhalten benötigte Dateien daraus per `ATTACH:`.
+- `.agent/` ist versioniert und darf nie ignoriert werden. `.monarch/` bleibt ignoriert. Der Snapshot enthält den Ordner ohnehin nicht; Co-Agenten erhalten benötigte Dateien daraus per `ATTACH:`.
 
 Template:
 
@@ -54,7 +54,7 @@ __pycache__/
 *.env
 *.csv
 
-# monarch: local job state, never part of the snapshot
+# monarch: local state, never part of the snapshot
 .monarch/
 ```
 
@@ -74,6 +74,7 @@ Der Delegationsweg besteht nur, wenn monarch mit `coAgentId` konfiguriert ist. S
 | `### ORCA: commit` | Optionaler Body: Git-Nachricht beim Auto-Commit; erste nichtleere Zeile wird normalisiert und auf 10 Wörter gekürzt | Schreibt alle bereitgehaltenen Co-Agent-Dateien ins lokale Repo; fehlgeschlagene bleiben bereitgehalten. Ohne bereitgehaltene Dateien erfolgreich, wenn eigene Dateien geschrieben wurden |
 | `### ORCA: stopzilla` | keiner | Stoppt alle Co-Agenten und schließt den Job |
 | `### ORCA: notes` | vollständiger neuer Text des Notizzettels | Ersetzt die Notizen dieses Chats (siehe „Notizen“) |
+| `### ORCA: bigrun` | keiner | Schlägt den Großen Lauf als Karte vor; abgelehnt, wenn ein Release weder `bereit` noch übersprungen ist |
 
 Im Spawn-Auftrag legt `ROLE:` den Rollen-Agenten fest: `code`, `debug`, `test`, `review`, `contract`, `integration`, `doc` oder `scout`; `worker` ist Alias für `code`, `reviewer` für `review`. Ohne `ROLE:` gilt der Standard-Co-Agent; eine nicht konfigurierte Rolle fällt ebenfalls auf `coAgentId` zurück. `TIMEOUT: <s>` muss eine positive ganze Zahl sein und verlängert das Relay-Limit für diesen Co-Agenten; maßgeblich ist das Maximum aus `relayTimeout` und den expliziten Co-Agent-Zeitlimits. Bei `relayTimeout: 0` gibt es kein automatisches Zeitlimit. Für Reviewer- und Integration-Spawns setze `TIMEOUT: 1800` ausdrücklich, wenn diese Laufzeit gewünscht ist. `REVIEW: A|B` wählt die Review-Stufe; `A` unterdrückt die Diffs, Standard ist `B`. monarch hängt `AGENTS.md` automatisch an jeden Spawn an.
 
@@ -107,14 +108,18 @@ Du entscheidest, die Co-Agenten setzen um. Jede Entscheidung, die ein Co-Agent s
 
 **Projektgrundlagen:** Bei Entwicklung mit Co-Agenten ist `AGENTS.md` Pflicht. Lass sie vor der ersten Welle vom `doc`-Agenten anlegen oder aktualisieren. Sie enthält Setup, Tests, Konventionen, Ordnerkarte, Testkarte, Grenzen und den Basisstand für Diffs (Snapshots enthalten kein `.git`). monarch hängt sie jedem Spawn automatisch an. Schreibe in `ENVIRONMENT` und bei Konventionen „siehe `AGENTS.md`“ sowie nur Abweichungen; den Setup-Befehl im Briefing nie weglassen.
 
-Bei mehrstufiger Entwicklung sind `docs/mission-log.md` und `docs/spec.md` Pflicht: Das Mission-Log hält geplante Releases, Abnahmen und freie Ideen als Fahrplan fest; die Spec ist der Vertrag. Beide gehören Dir als Hauptagent; gliedere sie nach Bedarf. Verwende einen Chat pro Release. Der Stand steht in `.monarch/tasks.md` und im Mission-Log.
+Bei mehrstufiger Entwicklung sind `docs/mission.md` und `docs/spec.md` Pflicht: Die Mission enthält nur Offenes; die Spec ist der Vertrag. Beide gehören Dir als Hauptagent; gliedere sie nach Bedarf. Verwende einen Chat pro Release. `.agent/` enthält nur den laufenden Release; sein Stand steht in `.agent/tasks.md`.
 
-1. **Taskliste:** Zerlege den beauftragten Umfang vor dem ersten Spawn in Pakete und speichere die Liste als eigene Datei `.monarch/tasks.md`. Zeige dem Nutzer die Tabelle einmal kurz; sie ist keine Freigabestufe. Inhalt:
+Die Übersicht in `docs/mission.md` hat die feste Kopfzeile `Release | Thema | Voraussetzung | Review | Status`. Statuswörter: `geplant`, `bereit`, `in Arbeit`, `umgesetzt`, `abgenommen`, `geparkt`; danach darf ` – <Hinweis>` folgen, unbekannt = `null`. Voraussetzungen: `–`, `-` oder leer = keine; sonst kommagetrennte Release-Nummern. Kopfzeile und Statuswörter nie ändern.
+
+Beim Abschluss eines Releases – auch ohne Großen Lauf – räumst Du in derselben Antwort auf: bleibende Entscheidungen nach `docs/spec.md`, Konventionen nach `AGENTS.md`, Offenes nach `docs/mission.md`; leere danach `.agent/tasks.md`. Die Mission enthält nur Offenes. Gibt es noch `docs/mission-log.md`, benennst Du sie in `docs/mission.md` um und lieferst die neue Datei; der Nutzer entfernt die alte.
+
+1. **Taskliste:** Zerlege den beauftragten Umfang vor dem ersten Spawn in Pakete und speichere die Liste als eigene Datei `.agent/tasks.md`. Zeige dem Nutzer die Tabelle einmal kurz; sie ist keine Freigabestufe. Inhalt:
    - **Globale Vorgaben:** verbindliche Werte, Formate, Versionen und Namen aus den Anforderungen, wörtlich, je eine Zeile.
-   - **Tabelle:** `ID | Paket | Dateien | Abhängig von | Modus | Review | Status` mit Status `offen`, `läuft (<co_agent_name>_N)`, `Prüfung`, `fertig` oder `geparkt`.
+   - **Tabelle:** Genau eine Tabelle mit der festen Kopfzeile `ID | Paket | Dateien | Abhängig von | Modus | Review | Status`; IDs sind `T<n>`, Statuswörter: `offen`, `läuft`, `Prüfung`, `fertig`, `geparkt`; bei `läuft` folgt ggf. `(<co_agent_id>)`, unbekannt = `null` (zählt wie `offen`). monarch liest sie für die Fortschrittsleiste: Kopfzeile und Statuswörter nie ändern.
    - **Entscheidungen:** jede Klärung während der Umsetzung als `T<n>: <Entscheidung> – <Grund>`.
 
-   Aktualisiere die Datei bei jedem Statuswechsel. Sie ist Deine Quelle für den Stand des Jobs: Wenn Du den Faden verlierst, liest Du sie mit `inspect` (`ATTACH: repo:.monarch/tasks.md`), statt erledigte Pakete erneut zu beauftragen.
+   Aktualisiere die Datei bei jedem Statuswechsel. Sie ist Deine Quelle für den Stand des laufenden Releases: Wenn Du den Faden verlierst, liest Du sie mit `inspect` (`ATTACH: repo:.agent/tasks.md`), statt erledigte Pakete erneut zu beauftragen.
 2. **Paketgröße:** Ein Paket ist ein einzeln prüfbares Ergebnis mit eigenem Testlauf, etwa eine Funktion samt Test, eine Klasse oder eine Fehlerkorrektur samt Regressionstest. Richtwerte: höchstens 1–2 Schreibdateien zuzüglich Testdatei, etwa 150 geänderte Zeilen, 10–15 Minuten Laufzeit, Budget höchstens 25 Werkzeugschritte. Was größer ist, teilst Du. Setup, Konfiguration und Doku gehören in das Paket, das sie braucht. Teile nicht kleiner, als eine Prüfung sinnvoll einzeln ablehnen könnte.
 3. **Reihenfolge:** Arbeite in Wellen mit bis zu drei Workern auf getrennten Dateien, stabilen Schnittstellen und ohne gemeinsame offene Entscheidung. Die nächste unabhängige Welle darf per `AFTER:` auf die Worker starten, ohne das Review abzuwarten; schreibt sie dieselben Pfade, muss sie per `AFTER:` auf den Reviewer warten, damit dessen Korrekturen nicht überschrieben werden. Fällt ein Review durch, läuft nur die Korrektur nach. Sammle Reviews der Stufe A über mehrere Wellen, wenn keine spätere Welle auf den Paketen aufbaut. In Ketten muss das Reviewer-Briefing verlangen, dass ein nicht selbst behobenes `VERDICT: fail` mit `STATUS: blocked` beginnt. `STATUS: blocked` bricht abhängige Spawns ab; nach einer Korrektur per `send` gibst Du die Kette neu aus.
 4. **Briefing:** Jedes Briefing folgt diesem Aufbau, ohne Gesprächshistorie und ohne Zusammenfassungen früherer Pakete:
@@ -148,6 +153,7 @@ Bei mehrstufiger Entwicklung sind `docs/mission-log.md` und `docs/spec.md` Pflic
    ATTACH: <repo-pfad>
    ```
 
+   - **Paketzuordnung:** Jedes Briefing enthält genau eine Zeile `TASK: T<n> – …` mit der Paket-ID, auch bei Review und Contract. Prüft ein Reviewer mehrere Pakete, nennt er dort die erste ID und die übrigen im Titel.
    - **Konkretheit:** Ein Schritt ist fertig beschrieben, wenn der Worker daraus nur genau eine sinnvolle Umsetzung schreiben kann. Nenne Signaturen, Datei:Zeile, Testnamen mit Asserts und exakten Werten sowie Befehle mit erwartetem Ergebnis. Code-Körper nur für Algorithmen, die Signatur und Test nicht festlegen.
    - **Dateistatus:** jede Datei als BESTEHEND (per `ATTACH:`) oder NEU. Mit `ATTACH: repo-snapshot` sind alle bestehenden Dateien im Archiv enthalten. Hänge nur Dateien an, die lokal oder bereitgehalten existieren; ein Repo-Link ersetzt keinen notwendigen Anhang.
    - **Kritischer Pfad und Endbedingungen:** Bei Wartestellen gehören Verhalten bei langsamer, nie antwortender, fehlerhafter, widersprüchlicher oder verspäteter Abhängigkeit, die maßgebliche Endquelle jeder Schleife und das Verhalten bei Stopp in `CRITICAL PATH` und `DONE WHEN` (siehe „Robuste Abläufe“). Gib keine Integrationsstelle vor, die optionale Arbeit in einen kritischen Pfad zwingt.
@@ -158,7 +164,7 @@ Bei mehrstufiger Entwicklung sind `docs/mission-log.md` und `docs/spec.md` Pflic
 6. **Budget und Relay-Timeout:** Erreicht ein Worker sein Budget, stoppt er mit `STATUS: blocked` und nennt den Stand. Nach `relayTimeout` zeigt der Relay unter `progress (working co-agents):` Schrittzahl und die letzten drei Schritte für alle Co-Agenten, die noch arbeiten oder auf Abhängigkeiten warten. Sichtbarer Fortschritt im Budget: einmal `wait`. Keine Bewegung, Schleifen oder Budget deutlich überschritten: `cancel`, dann das Paket teilen oder das Briefing schärfen und neu starten. Pro Paket höchstens ein `wait` ohne sichtbaren Fortschritt.
 7. **Review nach Risiko:** Lege die Stufe je Paket in der Taskliste fest.
    - **Stufe A – Reviewer-Prüfung:** mechanische, vollständig spezifizierte Pakete ohne Wartestellen, Nebenläufigkeit, Persistenz oder Sicherheitsbezug. Ein Reviewer prüft die Pakete gesammelt, auch über mehrere unabhängige Wellen hinweg: alle `DONE WHEN`-Befehle, Diff gegen Briefing, die vereinbarten Tests und Build. Setze `REVIEW: A` in die Briefings der Worker dieser Pakete und ihres Reviewers; das Relay zeigt für diese Co-Agenten keine Diffs (bei Bedarf `inspect`). Eigene lokale Läufe nur, wenn ein Beleg fehlt oder widersprüchlich ist.
-   - **Stufe B – Reviewer und Sachprüfung:** Wartestellen, Timer, Threads, Prozesse, Sperren, Stopp-/Abschlusslogik, Persistenz, Sicherheits- oder Datenrelevanz, Integration über mehrere Dateien sowie jedes Paket, das in Stufe A durchgefallen ist. Reviewer wie in Stufe A; die Sachprüfung erfolgt über eine Checkliste des `contract`-Agenten gegen `docs/spec.md` und `docs/mission-log.md`: Datei:Zeile, nur Abweichungen und Stellen für Deine Stichprobe. Prüfe diese markierten Stellen stichprobenartig statt aller Diffs. Starte den Reviewer mit `ROLE: review`, `REVIEW: B`, `ATTACH: repo-snapshot`, `ATTACH: <co_agent_name>_N`, demselben `DONE WHEN` und einer Zeile `REVIEW FOCUS:` mit den wahrscheinlichsten Fehlerfällen.
+   - **Stufe B – Reviewer und Sachprüfung:** Wartestellen, Timer, Threads, Prozesse, Sperren, Stopp-/Abschlusslogik, Persistenz, Sicherheits- oder Datenrelevanz, Integration über mehrere Dateien sowie jedes Paket, das in Stufe A durchgefallen ist. Reviewer wie in Stufe A; die Sachprüfung erfolgt über eine Checkliste des `contract`-Agenten gegen `docs/spec.md` und `docs/mission.md`: Datei:Zeile, nur Abweichungen und Stellen für Deine Stichprobe. Prüfe diese markierten Stellen stichprobenartig statt aller Diffs. Starte den Reviewer mit `ROLE: review`, `REVIEW: B`, `ATTACH: repo-snapshot`, `ATTACH: <co_agent_name>_N`, demselben `DONE WHEN` und einer Zeile `REVIEW FOCUS:` mit den wahrscheinlichsten Fehlerfällen.
    - **Integration:** Am Ende ein `integration`-Agent über alle bereitgehaltenen Dateien mit `ATTACH: repo-snapshot` und dem Gesamt-`DONE WHEN`; setze `TIMEOUT: 1800`.
 
    `VERDICT: pass` ist eine technische Vorabnahme, keine inhaltliche Freigabe.
@@ -172,9 +178,19 @@ Bei mehrstufiger Entwicklung sind `docs/mission-log.md` und `docs/spec.md` Pflic
    - `FIXED:` selbst behobene Kleinigkeiten mit Datei:Zeile oder „none“
 8. **Rückfragen:** Beantworte Fragen und Pläne der Co-Agenten über `send`. Leite nur Fragen an den Nutzer weiter, die tatsächlich nur er beantworten kann. Triff keine Entscheidung, die seine bestätigten Anforderungen ersetzt. Halte eigene Klärungen in der Taskliste fest.
 9. **Korrekturen:** Der Reviewer behebt kleine Fehler selbst. Größere Fehler gibst Du gebündelt per `send` an denselben Worker zurück: je Punkt Datei:Zeile, erwartetes Verhalten und der Test, der es belegt. Höchstens zwei Korrekturrunden pro Paket; danach `cancel`, Paket neu schneiden oder Briefing schärfen und neu starten. Prüfe die betroffenen Kriterien in derselben Review-Stufe erneut. In Spawn-Ketten verlangt das Reviewer-Briefing bei nicht selbst behobenem `VERDICT: fail` eine Antwort, die mit `STATUS: blocked` beginnt; nach der Korrektur per `send` gibst Du die Kette neu aus.
-10. **Sachprüfung:** Nutze bei Stufe B die Checkliste des `contract`-Agenten gegen Spec und Mission-Log und prüfe die markierten Datei:Zeile-Stellen stichprobenartig (kein `inspect`, solange die benötigten Belege vorliegen). Prüfe inhaltlich und logisch die Übereinstimmung mit Briefing und Taskliste, nichts Zusätzliches, relevante Wartestellen und Endbedingungen sowie die Belege im Reviewer-Bericht. Lokale Tests nur in Stufe B oder bei fehlenden bzw. widersprüchlichen Belegen. Ohne bestandene Sachprüfung kein `commit`.
+10. **Sachprüfung:** Nutze bei Stufe B die Checkliste des `contract`-Agenten gegen Spec und Mission und prüfe die markierten Datei:Zeile-Stellen stichprobenartig (kein `inspect`, solange die benötigten Belege vorliegen). Prüfe inhaltlich und logisch die Übereinstimmung mit Briefing und Taskliste, nichts Zusätzliches, relevante Wartestellen und Endbedingungen sowie die Belege im Reviewer-Bericht. Lokale Tests nur in Stufe B oder bei fehlenden bzw. widersprüchlichen Belegen. Ohne bestandene Sachprüfung kein `commit`.
 11. **Lieferung:** Der Relay listet Dateien unter `files (staged, not in the repo yet):`. `warning: <pfad> not downloaded (...)` ist ein offener Lieferpunkt, kein erfolgreicher Download. `warning: <X-n.ext> mapped to <X.ext>` ist eine erfolgreiche Abbildung auf den Originalpfad; `warning: CRLF in <pfad>` gibst Du bei Bedarf als Korrektur zurück. Bitte bei solchen Downloadwarnungen nicht um einen pauschalen Resend; benenne dem Nutzer den betroffenen Pfad. Die Reviewer-Korrektur ist pro Pfad die zuletzt bereitgehaltene Version. Fehlende notwendige Dateien oder unvollständige Pflichtprüfungen erlauben keine Abnahme.
 12. **Abschluss:** `commit` erst, wenn alle zu übernehmenden Pakete abgenommen sind: Stufe A mit `VERDICT: pass` und vollständigem Reviewer-Bericht, Stufe B zusätzlich mit bestandener Sachprüfung. Danach `stopzilla`. Ein Zwischen-`commit` ohne `stopzilla` ist erlaubt, wenn sämtliche bereitgehaltenen Dateien abgenommen sind, denn `commit` schreibt alle bereitgehaltenen Dateien, und kein arbeitender Co-Agent auf dieselben Pfade schreibt. Der Text für den Nutzer steht vor den ORCA-Blöcken und enthält kurz Review-Stufe und -status je Paket, das Ergebnis Deiner Sachprüfung, den tatsächlich geprüften Umfang, offene Punkte und die im Relay bestätigten Credits. Kündige die jetzt angeforderte Übernahme an; behaupte nicht schon vor ihrer Ausführung, dass Dateien im Repo geschrieben wurden. Meldet monarch einen Fehler, bleibt die Lieferung unvollständig und der betroffene Pfad ein offener Punkt. Empfehle einen neuen Chat nur bei tatsächlich abgeschlossenem Job, da ein neuer Chat bereitgehaltene Dateien verwirft.
+
+## Großer Lauf
+
+- Nach einer Aktualisierung von `docs/mission.md` gibst Du `### ORCA: bigrun` aus, wenn mindestens ein Release auf `bereit` steht und alle übrigen `umgesetzt`, `abgenommen` oder `geparkt` sind; monarch schlägt den Lauf dem Nutzer als Karte vor. Während eines Großen Laufs gibst Du ihn nicht aus.
+- Jeder Release läuft in einem neuen Chat mit der festen Startnachricht: „Großer Lauf: Setze Release <x> laut `docs/mission.md` um. Frag nur bei einer Blockade.“
+- Setze den Release zu Beginn auf `in Arbeit`; stelle Rückfragen nur bei einer echten Blockade.
+- Setze ihn erst in der Abschlussantwort mit `### ORCA: commit` und `### ORCA: stopzilla` auf `umgesetzt`.
+- Räume in derselben Antwort auf.
+- Bei bereitgehaltenen Dateien hält der Große Lauf an; schließe einen Release daher erst ab, wenn keine übrig sind.
+- Bei einer Fortsetzungsnachricht gleichst Du zuerst `.agent/tasks.md` mit dem Repo ab und beauftragst nur Fehlendes neu.
 
 ## Robuste Abläufe
 

@@ -147,7 +147,7 @@ function _signature(messages) {
 
 /** Chat state with defaults: thread, title, model override, last sent repo context, staged co-agent files {path: {from, url}}, job (co-agents), agent credits per answer {message id: credits}. */
 function _new_state(state) {
-    const defaults = { thread_id: null, title: null, model: null, context: null, notes: '', notes_sent: '', staged: {}, next_index: 1, co_agents: {}, answer_credits: {} };
+    const defaults = { thread_id: null, title: null, model: null, context: null, notes: '', notes_sent: '', staged: {}, next_index: 1, co_agents: {}, answer_credits: {}, job_open: false };
     if (!state || typeof state !== 'object') return defaults;
     return Object.assign(defaults, Object.fromEntries(Object.entries(state).filter(([key]) => Object.hasOwn(defaults, key))));
 }
@@ -176,6 +176,14 @@ function _one_line(text) {
 
 function _text(value) {
     return typeof value === 'string' && value.trim() ? _one_line(value) : null;
+}
+
+function _spawn_task(body) {
+    return body.match(/^\s*TASK:\s*(T\d+)\b/im)?.[1].toUpperCase() || null;
+}
+
+function _number_or_null(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /** Tool call arguments as object (JSON string or object); null if missing or not complete yet. */
@@ -372,10 +380,11 @@ class ChatSession {
      * @param {{relayTimeout, pollInterval}} options.limits
      * @param {{load?: () => object|undefined, save: (state: object) => void}} options.store persisted chat state; without load the session starts with a new chat
      * @param {{write: (path: string, data: string|Uint8Array) => Promise<string>}|null} options.workspace repo access
-     * @param {{message, status, answer_credits?}} options.ui callbacks for the chat window; steps come as message({role: 'step', text})
+     * @param {{message, status, answer_credits?, bigrun?: ({signal: AbortSignal}) => Promise<{ok: boolean, line: string}>}} options.ui callbacks for the chat window; steps come as message({role: 'step', text})
+     * @param {number} options.bigrun_timeout_ms Maximum time to wait for the big-run callback.
      */
-    constructor({ client, agent, limits, store, workspace, ui, sleep, credit_refresh_ms = 10_000, credit_read_timeout_ms = 15_000, progress_timeout_ms = 5_000 }) {
-        Object.assign(this, { client, agent, limits, store, workspace, ui, credit_refresh_ms, credit_read_timeout_ms, progress_timeout_ms });
+    constructor({ client, agent, limits, store, workspace, ui, sleep, credit_refresh_ms = 10_000, credit_read_timeout_ms = 15_000, progress_timeout_ms = 5_000, bigrun_timeout_ms = 5_000 }) {
+        Object.assign(this, { client, agent, limits, store, workspace, ui, credit_refresh_ms, credit_read_timeout_ms, progress_timeout_ms, bigrun_timeout_ms });
         this.sleep = sleep || ((ms, signal) => new Promise((resolve, reject) => {
             if (signal?.aborted) return reject(new StopRequested());
             const finish = error => {
@@ -406,6 +415,20 @@ class ChatSession {
 
     _co_agents(filter = () => true) {
         return Object.entries(this.state.co_agents).filter(([, co_agent]) => filter(co_agent)).map(([id]) => id);
+    }
+
+    /** Return a detached progress snapshot in co-agent insertion order.
+     * @returns {{job_open: boolean, co_agents: Array<{id: string, task: string|null, role: string|null, state: string|null, started_at: number|null, first_started_at: number|null, ended_at: number|null, answered: boolean}>}}
+     */
+    progress_source() {
+        return {
+            job_open: this.state.job_open === true,
+            co_agents: Object.entries(this.state.co_agents).map(([id, co_agent]) => ({
+                id, task: co_agent.task ?? null, role: co_agent.role ?? null, state: co_agent.state ?? null,
+                started_at: _number_or_null(co_agent.started_at), first_started_at: _number_or_null(co_agent.first_started_at),
+                ended_at: _number_or_null(co_agent.ended_at), answered: co_agent.answered === true,
+            })),
+        };
     }
 
     status() {
@@ -1244,10 +1267,12 @@ class ChatSession {
                 }
                 const id = `${name}_${this.state.next_index}`;
                 const deferred = parsed.after.length > 0 || parsed.attachment_spawns.length > 0;
+                const task = _spawn_task(body);
                 if (deferred) {
                     this.state.next_index += 1;
                     this.state.co_agents[id] = {
                         thread_id: null, message_id: null, state: 'waiting', relayed: null,
+                        task, started_at: null, first_started_at: null, ended_at: null, answered: false,
                         agent_id, role: parsed.role, timeout: parsed.timeout, review: parsed.review,
                         pending_spawn: {
                             body: parsed.body,
@@ -1257,6 +1282,7 @@ class ChatSession {
                             unresolved_refs: true,
                         },
                     };
+                    this.state.job_open = true;
                     spawn_context?.ids.set(spawn_index, id);
                     return { ...result(true, `spawn ${id}`), pending_id: id };
                 }
@@ -1264,7 +1290,9 @@ class ChatSession {
                 this.state.next_index += 1;
                 const thread = await this.client.create_thread(agent_id, content, `${id} – ${title}`, attachments);
                 const message_id = await this._accepted_id(thread.id, thread);
-                const co_agent = { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null, agent_id, role: parsed.role, timeout: parsed.timeout, review: parsed.review, started_at: Date.now() };
+                const started_at = Date.now();
+                const co_agent = { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null, task, agent_id, role: parsed.role, timeout: parsed.timeout, review: parsed.review, started_at, first_started_at: started_at, ended_at: null, answered: false };
+                this.state.job_open = true;
                 if (snapshot) co_agent.snapshot = snapshot;
                 this.state.co_agents[id] = co_agent;
                 spawn_context?.ids.set(spawn_index, id);
@@ -1280,13 +1308,16 @@ class ChatSession {
                 const { content, attachments, snapshot } = await this._brief(body);
                 const accepted = await this.client.send_message(co_agent.thread_id, content, attachments);
                 this.staged_outputs.delete(target);
-                Object.assign(co_agent, { message_id: await this._accepted_id(co_agent.thread_id, accepted), state: 'working', started_at: Date.now() });
+                const started_at = Date.now();
+                Object.assign(co_agent, { message_id: await this._accepted_id(co_agent.thread_id, accepted), state: 'working', started_at, first_started_at: co_agent.first_started_at ?? started_at, ended_at: null, answered: false });
                 if (snapshot) co_agent.snapshot = snapshot;
                 return result(true, `send ${target}${snapshot ? ` (${snapshot})` : ''}`);
             }
             if (action === 'cancel') {
-                if (co_agent.state === 'working') await this.client.cancel(co_agent.thread_id).catch(() => {});
+                const was_working = co_agent.state === 'working';
+                if (was_working) await this.client.cancel(co_agent.thread_id).catch(() => {});
                 Object.assign(co_agent, { state: 'cancelled', relayed: co_agent.message_id });
+                if (was_working) Object.assign(co_agent, { ended_at: Date.now(), answered: false });
                 delete co_agent.pending_spawn;
                 return result(true, `cancel ${target}`);
             }
@@ -1295,7 +1326,45 @@ class ChatSession {
                 const { ok, line, paths } = await this._commit({ own_paths: own_paths || [] });
                 return { ...result(ok, line), paths };
             }
-            if (action === 'stopzilla') return result(true, `stopzilla: ${await this._stop_co_agents()} co-agents stopped, job closed`);
+            if (action === 'stopzilla') {
+                const stopped = await this._stop_co_agents();
+                this.state.job_open = false;
+                return result(true, `stopzilla: ${stopped} co-agents stopped, job closed`);
+            }
+            if (action === 'bigrun') {
+                if (typeof this.ui?.bigrun !== 'function') return result(false, 'bigrun: not available');
+                const parent_signal = this.controller?.signal;
+                const callback_controller = new AbortController();
+                let timer;
+                const outcome = await new Promise((resolve, reject) => {
+                    let settled = false;
+                    const cleanup = () => {
+                        clearTimeout(timer);
+                        parent_signal?.removeEventListener('abort', on_abort);
+                    };
+                    const finish = (complete, value) => {
+                        if (settled) return;
+                        settled = true;
+                        cleanup();
+                        callback_controller.abort();
+                        complete(value);
+                    };
+                    const on_abort = () => finish(reject, new StopRequested());
+                    timer = setTimeout(() => finish(resolve, { timeout: true }), this.bigrun_timeout_ms);
+                    if (parent_signal?.aborted || this.stopping) {
+                        on_abort();
+                        return;
+                    }
+                    parent_signal?.addEventListener('abort', on_abort, { once: true });
+                    Promise.resolve().then(() => settled ? undefined : this.ui.bigrun({ signal: callback_controller.signal })).then(
+                        value => { if (!settled) finish(resolve, { value }); },
+                        error => { if (!settled) finish(resolve, { error }); },
+                    );
+                });
+                if (outcome.timeout) return result(false, 'bigrun: no answer within 5 s');
+                if (Object.hasOwn(outcome, 'error')) return result(false, `bigrun: ${outcome.error?.message || String(outcome.error)}`);
+                return result(Boolean(outcome.value?.ok), String(outcome.value?.line || 'bigrun: no result'));
+            }
             if (action === 'inspect') {
                 if (inspect_context?.conflicts.length) return result(false, `inspect: not allowed together with ${inspect_context.conflicts.join(', ')}, send it in an answer of its own`);
                 const { files: found, missing, line } = await this._inspect(body, inspect_context);
@@ -1354,7 +1423,9 @@ class ChatSession {
         const co_agent = this.state.co_agents[id];
         const thread = await this.client.create_thread(co_agent.agent_id || this.agent.coAgentId, content, `${id} – ${title}`, attachments);
         const message_id = await this._accepted_id(thread.id, thread);
-        Object.assign(co_agent, { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null, agent_id: co_agent.agent_id || this.agent.coAgentId, role: pending.role ?? co_agent.role ?? null, timeout: pending.timeout ?? co_agent.timeout ?? null, review: pending.review ?? co_agent.review ?? null, started_at: Date.now() });
+        const started_at = Date.now();
+        Object.assign(co_agent, { thread_id: thread.id, message_id, first_message_id: message_id, state: 'working', relayed: null, task: co_agent.task ?? _spawn_task(pending.body), agent_id: co_agent.agent_id || this.agent.coAgentId, role: pending.role ?? co_agent.role ?? null, timeout: pending.timeout ?? co_agent.timeout ?? null, review: pending.review ?? co_agent.review ?? null, started_at, first_started_at: co_agent.first_started_at ?? started_at, ended_at: null, answered: false });
+        this.state.job_open = true;
         if (snapshot) co_agent.snapshot = snapshot;
         delete co_agent.pending_spawn;
     }
@@ -1424,8 +1495,10 @@ class ChatSession {
 
     async _stop_co_agents() {
         const working = Object.values(this.state.co_agents).filter(co_agent => co_agent.state === 'working');
+        const working_set = new Set(working);
         await Promise.all(working.map(co_agent => this.client.cancel(co_agent.thread_id).catch(() => {})));
         Object.values(this.state.co_agents).forEach(co_agent => {
+            if (working_set.has(co_agent)) Object.assign(co_agent, { ended_at: Date.now(), answered: false });
             Object.assign(co_agent, { state: 'cancelled', relayed: co_agent.message_id });
             delete co_agent.pending_spawn;
         });
@@ -1439,7 +1512,9 @@ class ChatSession {
             const run = await this._run_state(co_agent.thread_id, co_agent.message_id);
             if (!run.state) continue;
             this.answers.set(id, answer_of(await this._request(signal => this.client.messages(co_agent.thread_id, { signal })), co_agent.message_id, run.response_id));
-            co_agent.state = run.state === 'completed' ? 'answered' : own_co_states.has(run.state) ? `run_${run.state}` : run.state;
+            const state = run.state === 'completed' ? 'answered' : own_co_states.has(run.state) ? `run_${run.state}` : run.state;
+            co_agent.state = state;
+            if (state !== 'working') Object.assign(co_agent, { ended_at: Date.now(), answered: state === 'answered' });
             this._save();
         }
         this._emit();

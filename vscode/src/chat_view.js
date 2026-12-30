@@ -10,6 +10,8 @@ const { create_zip } = require('./zip');
 const { context_line, git_info } = require('./repo');
 const { repo_info } = require('./git');
 const { venv_command } = require('./venv');
+const { build_progress } = require('./progress');
+const { parse_tasks } = require('./mission');
 const { folders, list_repos, find_repo, make_repo_colors, make_workspace_adapter } = require('./workspace');
 
 const fixed_excludes = ['**/.git/**', '**/node_modules/**', '**/__pycache__/**', '**/.venv/**', '**/*.pyc'];
@@ -112,10 +114,10 @@ function parse_models(defaults) {
 
 class ChatView {
     constructor(context, client, oauth, options = {}) {
-        Object.assign(this, { context, client, oauth, port: null, port_disposables: [], sessions: new Map(), attachments: [], avatars: new Map(), user_avatar: null, me: null, agent_list: null, models: new Map(), last_file: null, last_editor: null, sync_timer: null, disposables: [], open_question: false, unseen: false });
+        Object.assign(this, { context, client, oauth, port: null, port_disposables: [], sessions: new Map(), attachments: [], avatars: new Map(), user_avatar: null, me: null, agent_list: null, models: new Map(), last_file: null, last_editor: null, sync_timer: null, progress_timer: null, progress_sequence: 0, progress_migrations: new Map(), bigrun_port_value: null, disposables: [], open_question: false, unseen: false });
         this.id = crypto.randomUUID();
         this.terminal_ready_ms = options.terminal_ready_ms ?? 3000;
-        this.options = { repo: null, colors: null, on_change: () => {}, reveal_thread: () => false, window_idle: () => false, ...options };
+        this.options = { repo: null, colors: null, on_change: () => {}, reveal_thread: () => false, window_idle: () => false, bigrun_for: () => null, on_progress: () => {}, on_busy: () => {}, on_idle: () => {}, on_manual_stop: () => {}, on_bigrun_command: async () => ({ ok: false, line: 'bigrun: not available' }), on_bigrun_start: () => {}, on_bigrun_later: () => {}, reveal: () => {}, ...options };
         this.agent_id = options.agent_id ?? context.workspaceState.get('monarch.agent');
         this.repo = this.options.repo || null;
         this.colors = this.options.colors || make_repo_colors(context.globalState);
@@ -174,6 +176,212 @@ class ChatView {
         } catch (error) {
             log(`on_change failed: ${error.message}`);
         }
+    }
+
+    _call_hook(name, ...args) {
+        try {
+            Promise.resolve(this.options[name](...args)).catch(error => log(`${name} failed: ${error.message}`));
+        } catch (error) {
+            log(`${name} failed: ${error.message}`);
+        }
+    }
+
+    bigrun_port() {
+        if (this.bigrun_port_value) return this.bigrun_port_value;
+        const view = this;
+        const current_session = () => {
+            const agent = view._agent();
+            return agent ? view.sessions.get(agent.agentId) || null : null;
+        };
+        let port;
+        port = {
+            view,
+            repo: {
+                get name() { return view._repo_name(); },
+                get path() { return view._root()?.fsPath || null; },
+            },
+            get agent_id() { return view._agent()?.agentId || view.agent_id || null; },
+            thread_id: () => current_session()?.state.thread_id || null,
+            staged_count: () => Object.keys(current_session()?.state.staged || {}).length,
+            co_agents_active: () => Object.values(current_session()?.state.co_agents || {}).filter(item => ['working', 'waiting'].includes(item.state)).length,
+            busy: () => current_session()?.busy === true,
+            begin: (text, options = {}) => view._begin_bigrun(text, options),
+            stop_thread: (thread_id, options = {}) => view._stop_bigrun_thread(thread_id, options),
+            reveal: () => view._call_hook('reveal', port),
+        };
+        this.bigrun_port_value = port;
+        return port;
+    }
+
+    check_bigrun_lock() {
+        try {
+            if (this.options.bigrun_for(this.bigrun_port())) throw new Notice('In diesem Chat läuft ein Großer Lauf. Zuerst beenden: monarch: Stop big run');
+        } catch (error) {
+            if (error instanceof Notice) throw error;
+            log(`bigrun_for failed: ${error.message}`);
+        }
+    }
+
+    show_step(text) {
+        const agent = this._agent();
+        this._post({ type: 'message', item: { role: 'step', text }, agent: agent?.agentId || this.agent_id || null });
+    }
+
+    async _begin_bigrun(text, { signal } = {}) {
+        if (signal?.aborted) throw new Error('aborted');
+        if (typeof text !== 'string' || !text.trim()) throw new Error('message is empty');
+        await this._load_agents();
+        if (signal?.aborted) throw new Error('aborted');
+        const session = this._session();
+        if (session?.busy) throw new Notice('Der Agent arbeitet noch');
+        await this.new_chat();
+        if (signal?.aborted) throw new Error('aborted');
+        let abort_requested = false;
+        const on_abort = () => {
+            if (!session.busy || abort_requested) return;
+            abort_requested = true;
+            try {
+                Promise.resolve(session.stop('big run')).catch(error => log(`big run stop failed: ${error.message}`));
+            } catch (error) {
+                log(`big run stop failed: ${error.message}`);
+            }
+        };
+        signal?.addEventListener('abort', on_abort, { once: true });
+        let send_started = false;
+        let resolve_started;
+        let reject_started;
+        const started = new Promise((resolve, reject) => { resolve_started = resolve; reject_started = reject; });
+        const remove_abort_listener = () => signal?.removeEventListener('abort', on_abort);
+        let sending;
+        try {
+            sending = this._send(text, null, { signal, on_send_started: () => { send_started = true; resolve_started(); } });
+        } catch (error) {
+            sending = Promise.reject(error);
+        }
+        if (signal?.aborted) on_abort();
+        Promise.resolve(sending).then(remove_abort_listener, error => {
+            if (!send_started) reject_started(error);
+            try {
+                if (error.message !== 'aborted') {
+                    log(`big run message failed: ${error.message}`);
+                    this._post({ type: 'message', item: { role: 'error', text: error.message }, agent: this._agent()?.agentId || this.agent_id });
+                }
+            } catch (post_error) {
+                log(`big run message error not shown: ${post_error.message}`);
+            } finally {
+                remove_abort_listener();
+            }
+        });
+        await started;
+    }
+
+    async _stop_bigrun_thread(thread_id, { signal } = {}) {
+        if (signal?.aborted) throw new Error('aborted');
+        await this._load_agents();
+        if (signal?.aborted) throw new Error('aborted');
+        const agent = this._agent();
+        const session = agent && this.sessions.get(agent.agentId);
+        if (session?.busy) throw new Notice('Der Agent arbeitet noch');
+        const entry = agent && this._chats(agent).items.find(item => item.thread_id === thread_id);
+        if (entry) {
+            const active_session = this._session(agent);
+            active_session.load_state(entry.state || { thread_id });
+            await active_session.stop('big run resume');
+            return;
+        }
+        try {
+            await this.client.cancel(thread_id);
+        } catch (error) {
+            // finished runs cannot be cancelled
+            log(`big run cancel failed: ${error.message}`);
+        }
+        if (signal?.aborted) throw new Error('aborted');
+    }
+
+    show_bigrun_card(card) {
+        const agent = this._agent();
+        this._post({ type: 'message', item: { role: 'bigrun', ...card }, agent: agent?.agentId || this.agent_id || null });
+    }
+
+    refresh_progress() {
+        if (this.disposed) return;
+        const sequence = ++this.progress_sequence;
+        clearTimeout(this.progress_timer);
+        this.progress_timer = setTimeout(() => {
+            this.progress_timer = null;
+            this._update_progress(sequence).catch(error => log(`progress refresh failed: ${error.message}`));
+        }, 300);
+    }
+
+    async _within_progress_limit(promise, label) {
+        let timer;
+        try {
+            return await Promise.race([
+                Promise.resolve(promise),
+                new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out after 2 s`)), 2000); }),
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async _migrate_progress_tasks(root, root_key) {
+        if (this.progress_migrations.has(root_key)) return this.progress_migrations.get(root_key);
+        const migration = (async () => {
+            const file_system = vscode.workspace.fs;
+            if (!file_system?.stat || !file_system.rename) return;
+            const current = vscode.Uri.joinPath(root, '.agent', 'tasks.md');
+            const legacy = vscode.Uri.joinPath(root, '.monarch', 'tasks.md');
+            const exists = async uri => {
+                try {
+                    await this._within_progress_limit(file_system.stat(uri), 'task file check');
+                    return true;
+                } catch (error) {
+                    if (['ENOENT', 'FileNotFound'].includes(error.code)) return false;
+                    throw error;
+                }
+            };
+            if (await exists(current) || !(await exists(legacy))) return;
+            if (file_system.createDirectory) await this._within_progress_limit(file_system.createDirectory(vscode.Uri.joinPath(root, '.agent')), 'task directory creation');
+            await this._within_progress_limit(file_system.rename(legacy, current, { overwrite: false }), 'task file migration');
+        })().catch(error => log(`task file migration failed: ${error.message}`));
+        this.progress_migrations.set(root_key, migration);
+        return migration;
+    }
+
+    async _read_progress_tasks(root) {
+        if (!root || !vscode.workspace.fs?.readFile) return '';
+        const uri = vscode.Uri.joinPath(root, '.agent', 'tasks.md');
+        try {
+            const data = await this._within_progress_limit(vscode.workspace.fs.readFile(uri), 'task list read');
+            return Buffer.from(data).toString('utf8');
+        } catch (error) {
+            if (!['ENOENT', 'FileNotFound'].includes(error.code)) log(`task list read failed: ${error.message}`);
+            return '';
+        }
+    }
+
+    async _update_progress(sequence) {
+        const root = this._root();
+        const root_path = root?.fsPath || root?.toString();
+        const resolved_root = root_path ? path.resolve(root_path) : null;
+        const root_key = resolved_root && process.platform === 'win32' ? resolved_root.toLowerCase() : resolved_root;
+        if (root && root_key) await this._migrate_progress_tasks(root, root_key);
+        const text = await this._read_progress_tasks(root);
+        if (this.disposed || sequence !== this.progress_sequence) return;
+        const agent = this._agent();
+        const session = agent && this.sessions.get(agent.agentId);
+        const port = this.bigrun_port();
+        let bigrun = null;
+        try {
+            bigrun = this.options.bigrun_for(port);
+        } catch (error) {
+            log(`bigrun_for failed: ${error.message}`);
+        }
+        const model = build_progress({ tasks: parse_tasks(text), source: session?.progress_source() || { job_open: false, co_agents: [] }, now: Date.now(), bigrun });
+        if (this.disposed || sequence !== this.progress_sequence) return;
+        this._post({ type: 'progress', model, agent: agent?.agentId || this.agent_id || null });
+        this._call_hook('on_progress', port, model);
     }
 
     notes_entry() {
@@ -280,6 +488,7 @@ class ChatView {
                 }
                 this._save_chats(agent, chats).then(() => this._post_chats(agent));
                 this._changed();
+                this.refresh_progress();
             },
         };
     }
@@ -287,16 +496,38 @@ class ChatView {
     _session(agent = this._agent()) {
         if (!agent) throw new Notice('No agent available. Sign in first.');
         if (!this.sessions.has(agent.agentId)) {
+            let last_busy = false;
             const ui = {
                 message: item => {
                     if (item.role === 'agent') this.unseen = !this.port?.visible;
                     if (item.role === 'question') this.open_question = true;
                     if (item.role === 'user') Object.assign(this, { open_question: false, unseen: false });
                     this._post({ type: 'message', item, agent: agent.agentId });
+                    if (item.role === 'agent' && item.files?.length) this.refresh_progress();
                     if (['agent', 'question', 'user'].includes(item.role)) this._changed();
                 },
                 info: text => this._post({ type: 'message', item: { role: 'info', text }, agent: agent.agentId }),
-                status: status => { this._post({ type: 'status', status, agent: agent.agentId }); this._post_repo(this.sessions.get(agent.agentId) || null); this._changed(); },
+                status: status => {
+                    this._post({ type: 'status', status, agent: agent.agentId });
+                    const busy = status?.busy === true;
+                    if (busy !== last_busy) {
+                        last_busy = busy;
+                        this._call_hook(busy ? 'on_busy' : 'on_idle', this.bigrun_port());
+                    }
+                    this.refresh_progress();
+                    this._post_repo(this.sessions.get(agent.agentId) || null);
+                    this._changed();
+                },
+                bigrun: async ({ signal } = {}) => {
+                    try {
+                        const result = await this.options.on_bigrun_command(this.bigrun_port(), { signal });
+                        if (!signal?.aborted && result?.ok && result.card) this.show_bigrun_card(result.card);
+                        return { ok: Boolean(result?.ok), line: String(result?.line || 'bigrun: no result') };
+                    } catch (error) {
+                        log(`on_bigrun_command failed: ${error.message}`);
+                        return { ok: false, line: 'bigrun: not available' };
+                    }
+                },
                 answer_credits: ({ thread_id, key, credits }) => this._post({ type: 'answer_credits', thread_id, key, credits, agent: agent.agentId }),
                 notes: ({ text, rev }) => this._post({ type: 'notes', text, rev, agent: agent.agentId }),
             };
@@ -364,7 +595,8 @@ class ChatView {
 
     dispose() {
         this.disposed = true;
-        try { clearTimeout(this.sync_timer); } catch (error) { log(`timer cleanup failed: ${error.message}`); }
+        this.progress_sequence++;
+        try { clearTimeout(this.sync_timer); clearTimeout(this.progress_timer); } catch (error) { log(`timer cleanup failed: ${error.message}`); }
         this.port = null;
         this._dispose_port_listeners();
         for (const disposable of this.disposables.splice(0)) {
@@ -376,6 +608,7 @@ class ChatView {
         const handlers = {
             ready: () => this.refresh(),
             select_agent: async () => {
+                this.check_bigrun_lock();
                 if (this._agent() && this._session().busy) throw new Notice('Stop the agent first.');
                 await this.context.workspaceState.update('monarch.agent', message.id);
                 this.agent_id = message.id;
@@ -391,6 +624,7 @@ class ChatView {
                 this._post({ type: 'repos', items });
             },
             select_repo: async () => {
+                this.check_bigrun_lock();
                 const agent = this._agent();
                 const session = agent ? this._session(agent) : null;
                 if (!this._repo_info(session).can_change) throw new Notice('Change the repo when the agent has finished and no files are staged.');
@@ -400,6 +634,7 @@ class ChatView {
                 if (!found) throw new Notice('Repo not found.');
                 if (!this._repo_info(session).can_change) throw new Notice('Change the repo when the agent has finished and no files are staged.');
                 this.repo = { name: found.name, uri: found.uri };
+                this.refresh_progress();
                 if (agent && session?.state?.thread_id) this._store(agent).save(session.state);
                 this._post_repo(session);
                 this._changed();
@@ -417,10 +652,12 @@ class ChatView {
             },
             send: () => this._send(message.text, message.interrupt_id),
             stop: () => this.stop(),
-            new_chat: () => this.new_chat(),
-            open_chat: () => this._open_chat(message.thread_id),
+            new_chat: () => { this.check_bigrun_lock(); return this.new_chat(); },
+            open_chat: () => { this.check_bigrun_lock(); return this._open_chat(message.thread_id); },
             remove_chat: () => this._remove_chat(message.thread_id),
-            import_chat: () => this._import_chat(),
+            import_chat: () => { this.check_bigrun_lock(); return this._import_chat(); },
+            bigrun_start: () => this._call_hook('on_bigrun_start', this.bigrun_port()),
+            bigrun_later: () => this._call_hook('on_bigrun_later', this.bigrun_port()),
             set_model: () => this._session().set_model(message.model),
             sign_in: () => vscode.commands.executeCommand('monarch.signIn'),
             attach: () => this._attach(message.kind),
@@ -438,6 +675,7 @@ class ChatView {
 
     /** Re-render agents, sign-in state, history, models and status. */
     async refresh({ reload_agents = false } = {}) {
+        this.refresh_progress();
         try {
             const signed_in = await this.oauth.is_logged_in();
             let agents = [];
@@ -523,6 +761,7 @@ class ChatView {
         if (found) this.repo = { name: found.name, uri: found.uri };
         Object.assign(this, { open_question: false, unseen: false });
         session.load_state(item.state || { thread_id });
+        this.refresh_progress();
         this._post_repo(session);
         await this._show_history(session, agent);
         session.refresh_credits();
@@ -557,6 +796,7 @@ class ChatView {
         if (found) this.repo = { name: found.name, uri: found.uri };
         Object.assign(this, { open_question: false, unseen: false });
         session.load_state(known?.state || { thread_id, title: thread.title || 'Chat from awork' });
+        this.refresh_progress();
         this._post_repo(session);
         log(`chat ${thread_id} taken over from awork`);
         await this._show_history(session, agent);
@@ -574,17 +814,41 @@ class ChatView {
     async _remove_chat(thread_id) {
         const agent = this._agent();
         const session = this._session(agent);
-        if (session.state.thread_id === thread_id) await this.new_chat();
+        if (session.state.thread_id === thread_id) {
+            this.check_bigrun_lock();
+            await this.new_chat();
+        }
         await this._drop_chat(agent, thread_id);
     }
 
-    async _send(text, interrupt_id = null) {
+    async _send(text, interrupt_id = null, { signal, on_send_started } = {}) {
         if (!text.trim()) return;
         const session = this._session();
-        const { uploads, note } = await this._uploads();
+        const wait = async promise => {
+            if (!signal) return promise;
+            if (signal.aborted) throw new Error('aborted');
+            let on_abort;
+            try {
+                return await Promise.race([
+                    promise,
+                    new Promise((resolve, reject) => {
+                        on_abort = () => reject(new Error('aborted'));
+                        signal.addEventListener('abort', on_abort, { once: true });
+                    }),
+                ]);
+            } finally {
+                signal.removeEventListener('abort', on_abort);
+            }
+        };
+        const { uploads, note } = await wait(this._uploads());
+        if (signal?.aborted) throw new Error('aborted');
         this.attachments = [];
         this._post_attachments();
-        await session.send(text + note, uploads, await this._context(), interrupt_id);
+        const context = await wait(this._context());
+        if (signal?.aborted) throw new Error('aborted');
+        const sending = session.send(text + note, uploads, context, interrupt_id);
+        on_send_started?.();
+        await sending;
     }
 
     async _git_facts(uri) {
@@ -606,6 +870,7 @@ class ChatView {
     }
 
     async stop() {
+        this._call_hook('on_manual_stop', this.bigrun_port());
         await this._session().stop('manual');
     }
 
@@ -614,6 +879,7 @@ class ChatView {
         const session = this._session(agent);
         Object.assign(this, { open_question: false, unseen: false });
         session.new_chat();
+        this.refresh_progress();
         this._post({ type: 'history', items: [], agent: agent.agentId });
         this._post_chats(agent);
         this._post_repo(session);
